@@ -2,8 +2,17 @@
 import "../styles/site.css";
 import meta from "../data/generated/meta.json";
 import { formatDate } from "../lib/format.js";
+import { resolveRuntimeConfig } from "../../site.config.mjs";
 
-const { title, description, jsonLd = null, includeSearch = false, robots = "index,follow" } = Astro.props;
+const runtime = resolveRuntimeConfig();
+const {
+  title,
+  description,
+  jsonLd = null,
+  includeSearch = false,
+  robots = "index,follow",
+  reviewDockHref = "",
+} = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
 const base = import.meta.env.BASE_URL;
@@ -12,7 +21,7 @@ const base = import.meta.env.BASE_URL;
 <html lang="en" data-base={base}>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -27,7 +36,7 @@ const base = import.meta.env.BASE_URL;
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
     {json && <script type="application/ld+json" set:html={json} />}
   </head>
-  <body>
+  <body class={reviewDockHref ? "has-review-dock" : undefined}>
     <a class="skip" href="#content">Skip to content</a>
     <header class="site-header">
       <div class="wrap header-row">
@@ -46,6 +55,7 @@ const base = import.meta.env.BASE_URL;
           <a href={`${base}student/`}>Students</a>
           <a href={`${base}about/`}>About</a>
         </nav>
+        <a class="rate-link" href={runtime.reviewFormUrl} rel="noopener noreferrer">Rate your building</a>
       </div>
     </header>
     <main id="content">
@@ -71,6 +81,11 @@ const base = import.meta.env.BASE_URL;
         </p>
       </div>
     </footer>
+    {reviewDockHref && (
+      <div class="review-dock">
+        <a class="button review-cta" href={reviewDockHref} rel="noopener noreferrer">Lived here? Review this building</a>
+      </div>
+    )}
     {includeSearch && <script src={`${base}search.js`} defer></script>}
   </body>
 </html>

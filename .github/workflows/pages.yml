@@ -43,7 +43,23 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
       - name: Fetch City data and build
-        run: npm run build:site
+        env:
+          # Actions repository variables (Settings → Secrets and variables → Actions → Variables).
+          # A run that started before the variable was saved will not see it; run the workflow again after saving.
+          REVIEW_FORM_URL: ${{ vars.REVIEW_FORM_URL }}
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+        run: |
+          if [ -n "$REVIEW_FORM_URL" ]; then
+            echo "REVIEW_FORM_URL is set (${#REVIEW_FORM_URL} characters). Built pages must use it."
+          else
+            echo "REVIEW_FORM_URL is empty. Pages will keep the placeholder until the repository variable is set and this workflow is run again."
+          fi
+          if [ -n "$CUSTOM_DOMAIN" ]; then
+            echo "CUSTOM_DOMAIN is set."
+          else
+            echo "CUSTOM_DOMAIN is empty. Using the GitHub project-site URL."
+          fi
+          npm run build:site
       - name: Report artifact size
         run: du -sh dist && find dist -type f | wc -l
       - name: Upload Pages artifact

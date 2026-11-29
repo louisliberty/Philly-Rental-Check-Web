@@ -17,6 +17,27 @@ export function perUnitLabel(open, units) {
   return `${rounded} open violations per licensed unit`;
 }
 
+/**
+ * Tally prefills a hidden field when the query parameter name matches the field name.
+ * Unknown parameters are ignored, so this is safe before the hidden fields exist.
+ * https://tally.so/help/pre-populate-form-fields
+ */
+export function reviewFormHref(formUrl, fields = {}) {
+  const raw = String(formUrl || "").trim();
+  if (!raw) return raw;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return raw;
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    const text = String(value || "").trim();
+    if (text) url.searchParams.set(key, text);
+  }
+  return url.toString();
+}
+
 export function truncate(value, max) {
   const text = String(value || "");
   if (text.length <= max) return text;
