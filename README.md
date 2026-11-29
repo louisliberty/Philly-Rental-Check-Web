@@ -39,7 +39,7 @@ The default in `site.config.mjs` is a Tally placeholder (`https://tally.so/r/PLA
 
 Save the variable, then run **Refresh data and deploy** again. A run that started before the variable existed will not see it. The build fails if `REVIEW_FORM_URL` is set and the HTML still contains the placeholder.
 
-Every review button uses that URL. The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields: The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields:
+Every review button uses that URL. The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields:
 
 `?address=30%20N%2023rd%20St%2C%20Philadelphia%2C%20PA%2019103&slug=30-n-23rd-st`
 
@@ -58,14 +58,38 @@ The form itself is external. This repository only publishes reviews you approve.
 
 There are no sample reviews in this repo. Do not add fictional ones.
 
-1. A tenant submits the external form and includes proof of tenancy (a lease, a license letter, or similar). Keep that proof off GitHub. Do not commit photos of IDs or leases.
-2. Louis checks that the proof matches the address and the dates. If it does not, stop.
-3. Add a JSON file under `data/reviews/`. `verified` must be `true`. Ratings are integers from 1 to 5 for maintenance, responsiveness, pests, heat and hot water (`heatHotWater`), deposit return (`depositReturn`), noise, and value. See `data/reviews/README.md` for every field.
-4. `addressSlug` is the slug in the building URL (`/building/1234-n-broad-st/` → `1234-n-broad-st`).
-5. If that building was cut by the page cap, add one license address per line to `data/include-addresses.txt` so the next build publishes it.
-6. Commit and push to `main`. The workflow fetches data, rebuilds, and deploys. The review appears only on that building, and only then does the page get review stars or `AggregateRating` markup.
+Tally form `0VOzg9` (`https://tally.so/r/0VOzg9`) is pulled in by `.github/workflows/import-reviews.yml`. The Tally API is free on the free plan, so this does not use a Cloudflare Worker. Each completed submission that has not been seen before becomes a pull request.
 
-An invalid JSON file fails the build instead of being skipped.
+**Merging the pull request publishes the review. Closing the pull request rejects it.** A publishable file already has `verified: true`. The site only reads files on `main`, so the merge is the approval. Do not commit `verified: false`; the site build rejects those files.
+
+The JSON stores the slug, street address, tenancy years (not the month or day), the seven ratings, the review text, the Tally submission id, and the submitted date. It does not store the email, the name, the unit number, or the proof file. The proof URL is also left out of the pull request body, because Tally file links are signed and do not expire. The body links to the form’s submissions page and says to check the proof there.
+
+### One-time setup
+
+1. In Tally, open the account menu, then **Settings → API keys** (keys start with `tly-`). Create a key and copy it. Tally’s steps are on [the API help page](https://tally.so/help/api).
+2. In this repo, open **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Name it `TALLY_API_KEY` and paste the key.
+3. Open **Variables → New repository variable**. Name it `TALLY_FORM_ID` and set the value to `0VOzg9`.
+4. Open **Settings → Actions → General → Workflow permissions**. Choose **Read and write permissions**, and check **Allow GitHub Actions to create and approve pull requests**. Save.
+
+### Schedule, and running it by hand
+
+The workflow runs Mondays at 13:00 UTC (8:00am Eastern Standard Time, 9:00am Eastern Daylight Time), and whenever you start it.
+
+To run it now: **Actions → Import Tally reviews → Run workflow → Run workflow**. That button uses the workflow file on `main`, so it appears after this change is merged.
+
+To change the schedule, edit the `cron` line in `.github/workflows/import-reviews.yml`. GitHub’s cron is UTC, in five fields: minute, hour, day of month, month, day of week. `0 13 * * 1` means Monday at 13:00 UTC. Merge that edit to `main`.
+
+### What the pull request flags
+
+The body lists anything that should slow you down: no proof file or an empty file, a proof file under 2 KB (often a blank image), a slug with no building page, a slug that does not match the address, a duplicate, review text under 80 characters, text under 20 characters (that pull request has no JSON file, because merging it would break the site build), an unchecked honesty box, and a short list of profanity or accusation words. Flags do not auto-close the pull request. You still choose merge or close.
+
+A visually blank photo that is still a normal-sized file is not detected. Open the submission in Tally and look at it.
+
+### Adding a review by hand
+
+1. Check the proof off GitHub. Do not commit it.
+2. Add `data/reviews/<slug>.json` with `verified: true` and the fields in `data/reviews/README.md`.
+3. Push to `main`. The site rebuilds and shows the review, including `AggregateRating`, only on that building.
 
 ## Nightly refresh
 

@@ -58,18 +58,22 @@ export function validateReview(input) {
   if (published && !/^\d{4}-\d{2}-\d{2}$/.test(published)) {
     return { ok: false, error: "published must be YYYY-MM-DD" };
   }
-  return {
-    ok: true,
-    review: {
-      addressSlug,
-      ratings: cleanRatings,
-      text,
-      tenancyStart,
-      tenancyEnd: tenancyEnd || "",
-      verified: true,
-      published,
-    },
+  const review = {
+    addressSlug,
+    ratings: cleanRatings,
+    text,
+    tenancyStart,
+    tenancyEnd: tenancyEnd || "",
+    verified: true,
+    published,
   };
+  const submissionId = String(input.submissionId || "").trim();
+  if (/^[A-Za-z0-9_-]{1,80}$/.test(submissionId)) review.submissionId = submissionId;
+  const submittedAt = String(input.submittedAt || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(submittedAt)) review.submittedAt = submittedAt;
+  const address = String(input.address || "").trim();
+  if (address && address.length <= 180 && !address.includes("@")) review.address = address;
+  return { ok: true, review };
 }
 
 export function overallRating(ratings) {

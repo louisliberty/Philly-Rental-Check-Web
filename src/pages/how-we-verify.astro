@@ -21,7 +21,7 @@ const runtime = resolveRuntimeConfig();
     <h2>What gets published</h2>
     <ol>
       <li>Staff compare the proof to the address and the dates. Proof that fails that check is not published.</li>
-      <li>An approved review is added as a JSON file under <code>data/reviews/</code> with <code>verified</code> set to true.</li>
+      <li>An approved review is a JSON file under <code>data/reviews/</code> with <code>verified</code> set to true. Merging that file publishes it. Closing the proposal leaves it unpublished.</li>
       <li>The next site build reads that file. The building page then shows the text, the category ratings, and schema.org aggregate rating markup.</li>
       <li>Until that file exists, the page has no stars. The call to action is an invitation, not a score.</li>
     </ol>
