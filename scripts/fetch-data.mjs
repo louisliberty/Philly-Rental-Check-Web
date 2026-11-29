@@ -1,0 +1,1022 @@
+/**
+ * Pull City of Philadelphia open data and write the JSON the static site builds from.
+ *
+ * Tables (Carto SQL API, https://phl.carto.com/api/v2/sql):
+ *   business_licenses       active licensetype = 'Rental'
+ *   opa_properties_public   owner, building type, units context, ZIP
+ *   violations              code, title, case status, dates (current Eclipse extract)
+ *
+ * The legacy `li_violations` table is not used: its rows are the older system and
+ * the current `violations` table already includes violationcodetitle. Case status and
+ * the latest inspection timestamp are columns on `violations`, so the overlapping
+ * `case_investigations` table is not fetched separately.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { resolveRuntimeConfig } from "../site.config.mjs";
+import { carto, mapPool, quoteId } from "./lib/carto.mjs";
+import {
+  CATEGORIES,
+  categorize,
+  includeViolation,
+  trimViolations,
+  violationState,
+} from "./lib/categorize.mjs";
+import {
+  formatAddress,
+  isOwnerOccupiedSingleFamily,
+  isResidentialCategory,
+  mergedUnits,
+  normalizeAddressKey,
+  slugifyAddress,
+  streetFromAddress,
+  uniqueSlug,
+  zip5,
+} from "./lib/address.mjs";
+import {
+  BRANDS,
+  detectLicensee,
+  detectManager,
+  detectOwner,
+  extractBuildingName,
+} from "./lib/entities.mjs";
+import {
+  CORRIDORS,
+  NEIGHBORHOODS,
+  TEMPLE_ZIPS,
+  inDrexelArea,
+  neighborhoodForZip,
+} from "./lib/neighborhoods.mjs";
+import { dateOnly, lookbackStart } from "./lib/dates.mjs";
+import { loadReviews } from "./lib/reviews.mjs";
+import { SELECTION_NOTE, selectBuildings, studentFlag } from "./lib/select.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const config = resolveRuntimeConfig();
+const cacheDir = path.join(root, "data/cache");
+const outDir = path.join(root, "src/data/generated");
+const publicDir = path.join(root, "public");
+const MIN_PAGE_CAP = 2500;
+
+function capLadder(start) {
+  const caps = [];
+  let cap = Math.max(1, Math.floor(start));
+  while (cap >= MIN_PAGE_CAP) {
+    caps.push(cap);
+    const next = Math.floor(cap / 2);
+    if (next >= cap) break;
+    cap = next;
+  }
+  if (start >= MIN_PAGE_CAP && !caps.includes(MIN_PAGE_CAP)) caps.push(MIN_PAGE_CAP);
+  if (!caps.length) caps.push(Math.max(1, Math.floor(start)));
+  return caps;
+}
+
+function readCache(name) {
+  if (process.env.DATA_REFRESH) return null;
+  const file = path.join(cacheDir, name);
+  if (!fs.existsSync(file)) return null;
+  const ageHours = (Date.now() - fs.statSync(file).mtimeMs) / 36e5;
+  if (ageHours > 18) return null;
+  console.log(`cache hit ${name}`);
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function writeCache(name, data) {
+  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.writeFileSync(path.join(cacheDir, name), JSON.stringify(data));
+}
+
+function mostCommon(values) {
+  const counts = new Map();
+  for (const value of values) {
+    if (!value) continue;
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  let best = "";
+  let bestCount = 0;
+  for (const [value, count] of counts) {
+    if (count > bestCount) {
+      best = value;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function mostCommonObject(items, keyFn) {
+  const counts = new Map();
+  for (const item of items) counts.set(keyFn(item), (counts.get(keyFn(item)) || 0) + 1);
+  let best = items[0];
+  let bestCount = 0;
+  for (const item of items) {
+    const count = counts.get(keyFn(item));
+    if (count > bestCount) {
+      best = item;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function loadAllowlist() {
+  const file = path.join(root, "data/include-addresses.txt");
+  const set = new Set();
+  if (!fs.existsSync(file)) return set;
+  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const text = line.trim();
+    if (!text || text.startsWith("#")) continue;
+    set.add(normalizeAddressKey(text));
+  }
+  return set;
+}
+
+async function fetchLicenses() {
+  const cached = readCache("licenses.json");
+  if (cached) return cached;
+  const rows = [];
+  let last = 0;
+  for (;;) {
+    const page = await carto(`
+      SELECT cartodb_id, address, zip, opa_account_num, opa_owner, owneroccupied,
+             licensenum, licensestatus, expirationdate, mostrecentissuedate,
+             numberofunits, rentalcategory, legalname, legalentitytype, business_name,
+             ownercontact1name
+      FROM business_licenses
+      WHERE licensetype = 'Rental'
+        AND licensestatus = 'Active'
+        AND cartodb_id > ${last}
+      ORDER BY cartodb_id
+      LIMIT 4000
+    `);
+    if (!page.length) break;
+    rows.push(...page);
+    last = Number(page[page.length - 1].cartodb_id);
+    if (!Number.isFinite(last)) throw new Error("business_licenses returned a non-numeric cartodb_id");
+    console.log(`licenses ${rows.length}`);
+  }
+  writeCache("licenses.json", rows);
+  return rows;
+}
+
+async function fetchOpenCounts() {
+  const cached = readCache("open-counts.json");
+  if (cached) return cached;
+  const rows = await carto(`
+    SELECT opa_account_num, COUNT(*) AS n
+    FROM violations
+    WHERE violationstatus = 'OPEN'
+       OR casestatus IN ('IN VIOLATION', 'IN VIOLATION - COURT', 'UNDER INVESTIGATION')
+    GROUP BY opa_account_num
+  `);
+  const counts = {};
+  for (const row of rows) {
+    if (row.opa_account_num) counts[String(row.opa_account_num)] = Number(row.n) || 0;
+  }
+  writeCache("open-counts.json", counts);
+  return counts;
+}
+
+function groupLicenses(licenses, openCounts, allowlist) {
+  const groups = new Map();
+  let skippedAddress = 0;
+  for (const license of licenses) {
+    const addressKey = normalizeAddressKey(license.address);
+    if (!addressKey) {
+      skippedAddress += 1;
+      continue;
+    }
+    const id = `${addressKey}|${zip5(license.zip)}`;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(license);
+  }
+
+  const buildings = [];
+  const usedSlugs = new Set();
+  let excludedNonResidential = 0;
+  let excludedOwnerOccupiedSf = 0;
+
+  for (const [id, group] of groups) {
+    if (!group.some((license) => isResidentialCategory(license.rentalcategory))) {
+      excludedNonResidential += 1;
+      continue;
+    }
+    if (isOwnerOccupiedSingleFamily(group)) {
+      excludedOwnerOccupiedSf += 1;
+      continue;
+    }
+    const [addressKey, zip] = id.split("|");
+    const slug = uniqueSlug(slugifyAddress(addressKey), usedSlugs, zip);
+    const parcels = [
+      ...new Set(
+        group
+          .map((license) => String(license.opa_account_num || "").trim())
+          .filter((parcel) => /^\d{1,20}$/.test(parcel)),
+      ),
+    ];
+    let openViolations = 0;
+    for (const parcel of parcels) openViolations += openCounts[parcel] || 0;
+    const managers = group.map((license) => detectManager(license)).filter(Boolean);
+    const brand = BRANDS.map((item) => managers.find((manager) => manager.brand && manager.slug === item.slug)).find(Boolean);
+    const manager = brand || (managers.length ? mostCommonObject(managers, (item) => item.key) : null);
+    const licensees = group.map((license) => detectLicensee(license)).filter(Boolean);
+    const street = streetFromAddress(addressKey);
+    const neighborhood = neighborhoodForZip(zip);
+    const sorted = group.slice().sort((a, b) => (Number(b.numberofunits) || 0) - (Number(a.numberofunits) || 0));
+    buildings.push({
+      slug,
+      addressKey,
+      address: formatAddress(addressKey),
+      zip,
+      neighborhood: neighborhood.name,
+      neighborhoodSlug: neighborhood.slug,
+      units: mergedUnits(group),
+      openViolations,
+      parcels,
+      manager,
+      brandMatch: Boolean(manager?.brand),
+      licensee: licensees.length ? mostCommonObject(licensees, (item) => item.key) : null,
+      buildingName: group.map((license) => extractBuildingName(license.business_name)).find(Boolean) || "",
+      streetKey: street.key,
+      streetName: street.name,
+      streetSlug: street.slug,
+      inStudentCorridor: studentFlag(zip),
+      force: allowlist.has(addressKey),
+      ownerRaw: mostCommon(group.map((license) => String(license.opa_owner || "").trim())),
+      ownerOccupied: group.length > 0 && group.every((license) => license.owneroccupied === "Yes"),
+      licenseCount: group.length,
+      licenseItems: sorted.slice(0, 8).map((license) => ({
+        num: String(license.licensenum || ""),
+        status: license.licensestatus || "",
+        expires: dateOnly(license.expirationdate),
+        issued: dateOnly(license.mostrecentissuedate),
+        units: Number(license.numberofunits) || 0,
+        category: license.rentalcategory || "",
+        legalName: String(license.legalname || "").replace(/\s+/g, " ").trim(),
+      })),
+    });
+  }
+
+  return { buildings, excludedNonResidential, excludedOwnerOccupiedSf, skippedAddress, grouped: groups.size };
+}
+
+async function fetchInChunks(ids, cacheName, sqlForInList, chunkSize) {
+  const cached = readCache(cacheName);
+  if (cached) return cached;
+  const chunks = [];
+  for (let index = 0; index < ids.length; index += chunkSize) chunks.push(ids.slice(index, index + chunkSize));
+  let done = 0;
+  const parts = await mapPool(chunks, 2, async (chunk) => {
+    const list = chunk.map((id) => quoteId(id)).filter(Boolean).join(",");
+    if (!list) return [];
+    const rows = await carto(sqlForInList(list));
+    done += 1;
+    if (done % 15 === 0 || done === chunks.length) console.log(`${cacheName} ${done}/${chunks.length}`);
+    return rows;
+  });
+  const rows = parts.flat();
+  writeCache(cacheName, rows);
+  return rows;
+}
+
+function pickOpa(rows) {
+  if (!rows.length) return null;
+  return (
+    rows.find((row) => /APARTMENT|MULTI|MIXED/i.test(row.category_code_description || "")) || rows[0]
+  );
+}
+
+function cleanYear(value) {
+  const year = Number(value);
+  if (!year || year < 1700 || year > 2100) return "";
+  return String(year);
+}
+
+function attachOpa(buildings, rows) {
+  const byParcel = new Map();
+  for (const row of rows) {
+    const id = String(row.parcel_number || "");
+    if (!byParcel.has(id)) byParcel.set(id, []);
+    byParcel.get(id).push(row);
+  }
+  let matched = 0;
+  for (const building of buildings) {
+    const opaRows = building.parcels.flatMap((id) => byParcel.get(id) || []);
+    const opa = pickOpa(opaRows);
+    building.opa = opa;
+    if (opa) matched += 1;
+    const ownerNames = [
+      ...new Set(opaRows.map((row) => String(row.owner_1 || "").trim()).filter(Boolean)),
+    ];
+    building.ownerCount = ownerNames.length;
+    const ownerSource = opa?.owner_1 || building.ownerRaw;
+    building.ownerRecord = detectOwner(ownerSource);
+    building.owner = building.ownerRecord?.name || "";
+    building.owner2 = opa?.owner_2 ? String(opa.owner_2).replace(/\s+/g, " ").trim() : "";
+    if (!building.zip && opa?.zip_code) {
+      building.zip = zip5(opa.zip_code);
+      const neighborhood = neighborhoodForZip(building.zip);
+      building.neighborhood = neighborhood.name;
+      building.neighborhoodSlug = neighborhood.slug;
+      building.inStudentCorridor = studentFlag(building.zip);
+    }
+  }
+  return matched;
+}
+
+function attachViolations(buildings, rows, lookback) {
+  const byParcel = new Map();
+  for (const row of rows) {
+    if (!includeViolation(row, lookback)) continue;
+    const id = String(row.opa_account_num || "");
+    if (!byParcel.has(id)) byParcel.set(id, []);
+    byParcel.get(id).push(row);
+  }
+  const categoryCounts = Object.fromEntries(CATEGORIES.map((category) => [category, { open: 0, closed: 0, other: 0 }]));
+  let violationRows = 0;
+  for (const building of buildings) {
+    const seen = new Set();
+    const all = [];
+    for (const parcel of building.parcels) {
+      for (const row of byParcel.get(parcel) || []) {
+        const key = row.violationnumber || `${row.casenumber}|${row.violationcode}|${row.violationdate}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const state = violationState(row);
+        all.push({
+          id: row.violationnumber || "",
+          code: row.violationcode || "",
+          title: row.violationcodetitle || "Title not listed on the City record",
+          category: categorize(row.violationcode, row.violationcodetitle),
+          state,
+          caseStatus: row.casestatus || "",
+          violationStatus: row.violationstatus || "",
+          date: dateOnly(row.violationdate),
+          resolved: dateOnly(row.violationresolutiondate),
+          caseOpened: dateOnly(row.casecreateddate),
+          caseClosed: dateOnly(row.casecompleteddate),
+          inspected: dateOnly(row.mostrecentinvestigation),
+          caseNumber: row.casenumber || "",
+          priority: row.caseprioritydesc || "",
+          appeal: String(row.underappeal || "").toUpperCase() === "Y",
+        });
+      }
+    }
+    violationRows += all.length;
+    const totals = { open: 0, closed: 0, other: 0 };
+    const byCat = Object.fromEntries(CATEGORIES.map((category) => [category, { open: 0, closed: 0, other: 0 }]));
+    for (const item of all) {
+      totals[item.state] += 1;
+      byCat[item.category][item.state] += 1;
+      categoryCounts[item.category][item.state] += 1;
+    }
+    building.vOpen = totals.open;
+    building.vClosed = totals.closed;
+    building.vOther = totals.other;
+    building.vByCat = byCat;
+    building.violationTotal = all.length;
+    building.violations = trimViolations(all, config.maxViolationsPerBuilding);
+  }
+  return { violationRows, categoryCounts };
+}
+
+function cardOf(building) {
+  return {
+    slug: building.slug,
+    address: building.address,
+    zip: building.zip,
+    neighborhood: building.neighborhood,
+    neighborhoodSlug: building.neighborhoodSlug,
+    units: building.units,
+    open: building.vOpen,
+    owner: building.owner || "",
+    manager: building.manager?.name || "",
+  };
+}
+
+function accumulate(map, key, seed, card, building) {
+  if (!map.has(key)) {
+    map.set(key, { ...seed, linkKey: key, units: 0, open: 0, cards: [], seen: new Set() });
+  }
+  const entity = map.get(key);
+  if (entity.seen.has(building.slug)) return;
+  entity.seen.add(building.slug);
+  entity.units += building.units;
+  entity.open += building.vOpen;
+  entity.cards.push(card);
+}
+
+function finalizeEntities(map, kind) {
+  const list = [];
+  for (const entity of map.values()) {
+    const keep =
+      (entity.role === "brand" && entity.cards.length > 0) ||
+      entity.cards.length >= config.minPortfolioBuildings ||
+      entity.units >= config.minPortfolioUnits;
+    if (!keep) continue;
+    delete entity.seen;
+    entity.kind = kind;
+    entity.buildings = entity.cards.length;
+    entity.openViolations = entity.open;
+    entity.violationsPerUnit = entity.units > 0 ? entity.open / entity.units : null;
+    entity.cards.sort((a, b) => b.open - a.open || b.units - a.units || a.address.localeCompare(b.address));
+    list.push(entity);
+  }
+  const used = new Set(kind === "company" ? BRANDS.map((brand) => brand.slug) : []);
+  for (const entity of list) {
+    if (entity.role === "brand") {
+      used.add(entity.slug);
+      continue;
+    }
+    entity.slug = uniqueSlug(entity.slug, used);
+  }
+  list.sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
+  return list;
+}
+
+function summary(entity) {
+  return {
+    slug: entity.slug,
+    name: entity.name,
+    kind: entity.kind,
+    role: entity.role,
+    buildings: entity.buildings,
+    units: entity.units,
+    openViolations: entity.openViolations,
+    violationsPerUnit: entity.violationsPerUnit,
+    source: entity.source,
+  };
+}
+
+function streetCopy(corridor, name, count) {
+  if (corridor === "university-city") {
+    const h1 = `${name} University City Apartments`;
+    return {
+      h1,
+      title: `${h1} | Licenses & Violations`,
+      description: `${h1}: ${count} published licensed rentals on this street in ZIP 19104, with owners and L&I violations from City of Philadelphia records.`,
+    };
+  }
+  if (corridor === "drexel") {
+    const h1 = `${name} Drexel Off-Campus Apartments`;
+    return {
+      h1,
+      title: `${h1} | Licenses & Violations`,
+      description: `${h1}: ${count} published licensed rentals on this University City street near Drexel, with owners and L&I violations.`,
+    };
+  }
+  const h1 = `${name} Apartments Near Temple`;
+  return {
+    h1,
+    title: `${h1} | Licenses & Violations`,
+    description: `${h1}: ${count} published licensed rentals, with owners and L&I violations from City records.`,
+  };
+}
+
+function xmlEscape(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function writeSitemaps(paths, lastmod) {
+  const chunkSize = 40000;
+  const chunks = [];
+  for (let index = 0; index < paths.length; index += chunkSize) chunks.push(paths.slice(index, index + chunkSize));
+  const files = [];
+  chunks.forEach((chunk, index) => {
+    const name = `sitemap-${index + 1}.xml`;
+    const body = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+      ...chunk.map(
+        (route) =>
+          `  <url><loc>${xmlEscape(`${config.siteUrl}/${route}`)}</loc><lastmod>${lastmod}</lastmod></url>`,
+      ),
+      `</urlset>`,
+      ``,
+    ].join("\n");
+    fs.writeFileSync(path.join(publicDir, name), body);
+    files.push(name);
+  });
+  const index = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+    ...files.map(
+      (name) =>
+        `  <sitemap><loc>${xmlEscape(`${config.siteUrl}/${name}`)}</loc><lastmod>${lastmod}</lastmod></sitemap>`,
+    ),
+    `</sitemapindex>`,
+    ``,
+  ].join("\n");
+  fs.writeFileSync(path.join(publicDir, "sitemap-index.xml"), index);
+}
+
+function writeRobotsAndLlms(meta) {
+  const origin = config.siteUrl;
+  fs.writeFileSync(
+    path.join(publicDir, "robots.txt"),
+    [
+      "User-agent: *",
+      "Allow: /",
+      "",
+      "User-agent: GPTBot",
+      "Allow: /",
+      "",
+      "User-agent: ClaudeBot",
+      "Allow: /",
+      "",
+      "User-agent: PerplexityBot",
+      "Allow: /",
+      "",
+      "User-agent: Google-Extended",
+      "Allow: /",
+      "",
+      `Sitemap: ${origin}/sitemap-index.xml`,
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(publicDir, "llms.txt"),
+    [
+      `# ${config.name}`,
+      "",
+      "> Public-record lookup for Philadelphia rental buildings, landlords, and property managers.",
+      "",
+      "Philly Rental Check publishes City of Philadelphia rental licenses, OPA ownership, and L&I violations.",
+      "It does not invent ratings, scores, or reviews. Tenant reviews appear only after a person checks proof of tenancy and a JSON file is added to the site repository.",
+      "The site is not affiliated with the City of Philadelphia.",
+      "",
+      `Data fetched: ${meta.fetchedAt}`,
+      `Building pages in this build: ${meta.buildingPages} (cap ${meta.maxBuildingPages}).`,
+      "",
+      "## Start here",
+      `- [Home](${origin}/)`,
+      `- [About the data](${origin}/about/)`,
+      `- [How reviews are verified](${origin}/how-we-verify/)`,
+      `- [Rental licenses and L&I violations](${origin}/violations/)`,
+      `- [Property managers and licensees](${origin}/companies/)`,
+      `- [Owners of record](${origin}/owners/)`,
+      `- [Neighborhoods](${origin}/neighborhood/)`,
+      `- [Student housing corridors](${origin}/student/)`,
+      "",
+      "## Sources",
+      "- City of Philadelphia via the Carto SQL API: https://phl.carto.com/api/v2/sql",
+      "- business_licenses (active Rental licenses)",
+      "- opa_properties_public (owner and building attributes)",
+      "- violations (violation code, title, case status, dates)",
+      "",
+      "## Do not treat as",
+      "- A City website, an inspection, or legal advice",
+      "- A complete list of every Philadelphia rental (pages are capped and unlicensed homes are excluded)",
+      "- A rating of any landlord unless the page shows verified tenant reviews that exist as files in the repository",
+      "",
+    ].join("\n"),
+  );
+  if (config.customDomain) {
+    fs.writeFileSync(path.join(publicDir, "CNAME"), `${config.customDomain}\n`);
+  }
+}
+
+function pagedRoutes(base, count) {
+  const pages = Math.max(1, Math.ceil(count / config.listPageSize));
+  const routes = [base];
+  for (let page = 2; page <= pages; page += 1) routes.push(`${base}${page}/`);
+  return routes;
+}
+
+async function main() {
+  console.log(`cap ${config.maxBuildingPages}, lookback ${config.violationLookbackYears} years, site ${config.siteUrl}`);
+  const lookback = lookbackStart(config.violationLookbackYears);
+  const [licenses, openCounts] = await Promise.all([fetchLicenses(), fetchOpenCounts()]);
+  const allowlist = loadAllowlist();
+  const grouped = groupLicenses(licenses, openCounts, allowlist);
+  let reviewSlugs = new Set();
+  try {
+    reviewSlugs = new Set(loadReviews(path.join(root, "data/reviews")).map((review) => review.addressSlug));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  for (const building of grouped.buildings) {
+    if (reviewSlugs.has(building.slug)) building.force = true;
+  }
+  const missingReviews = [...reviewSlugs].filter((slug) => !grouped.buildings.some((building) => building.slug === slug));
+  for (const slug of missingReviews) {
+    console.warn(`review address slug not found among licensed buildings: ${slug}`);
+  }
+
+  const caps = capLadder(config.maxBuildingPages);
+  let selected;
+  let opaMatched;
+  let violationRows;
+  let categoryCounts;
+  let pageCapUsed = config.maxBuildingPages;
+  for (let index = 0; index < caps.length; index += 1) {
+    const cap = caps[index];
+    try {
+      selected = selectBuildings(grouped.buildings, cap);
+      const parcelIds = [...new Set(selected.flatMap((building) => building.parcels))];
+      console.log(`selected ${selected.length} buildings, ${parcelIds.length} parcels, cap ${cap}`);
+      const tag = `${cap}-y${config.violationLookbackYears}`;
+      const opaRows = await fetchInChunks(
+        parcelIds,
+        `opa-${tag}.json`,
+        (list) => `
+          SELECT parcel_number, location, owner_1, owner_2, category_code_description,
+                 building_code_description, building_code_description_new,
+                 year_built, zip_code, number_stories, total_livable_area, zoning, market_value
+          FROM opa_properties_public
+          WHERE parcel_number IN (${list})
+        `,
+        80,
+      );
+      opaMatched = attachOpa(selected, opaRows);
+      const violationRowsRaw = await fetchInChunks(
+        parcelIds,
+        `violations-${tag}.json`,
+        (list) => `
+          SELECT opa_account_num, violationnumber, violationcode, violationcodetitle,
+                 violationstatus, casestatus, violationdate, violationresolutiondate,
+                 casecreateddate, casecompleteddate, mostrecentinvestigation,
+                 casenumber, caseprioritydesc, underappeal
+          FROM violations
+          WHERE opa_account_num IN (${list})
+            AND (
+              violationdate >= '${lookback}'
+              OR casecreateddate >= '${lookback}'
+              OR mostrecentinvestigation >= '${lookback}'
+              OR violationstatus = 'OPEN'
+              OR casestatus IN ('IN VIOLATION', 'IN VIOLATION - COURT', 'UNDER INVESTIGATION')
+            )
+        `,
+        40,
+      );
+      ({ violationRows, categoryCounts } = attachViolations(selected, violationRowsRaw, lookback));
+      pageCapUsed = cap;
+      break;
+    } catch (error) {
+      console.warn(`City parcel query failed at page cap ${cap}: ${error.message}`);
+      if (index === caps.length - 1) throw error;
+      console.warn(`Falling back to a smaller page cap (${caps[index + 1]}).`);
+    }
+  }
+
+  const companiesIn = new Map();
+  const ownersIn = new Map();
+  for (const building of selected) {
+    const card = cardOf(building);
+    if (building.manager && (building.manager.brand || building.manager.key !== building.ownerRecord?.key)) {
+      const key = building.manager.brand ? building.manager.slug : building.manager.key;
+      accumulate(companiesIn, key, {
+        slug: building.manager.slug,
+        name: building.manager.name,
+        role: building.manager.brand ? "brand" : "manager",
+        source: building.manager.source,
+        note: building.manager.note || "",
+      }, card, building);
+    }
+    if (
+      building.licensee &&
+      building.licensee.key !== building.ownerRecord?.key &&
+      building.licensee.key !== building.manager?.key
+    ) {
+      accumulate(companiesIn, `lic:${building.licensee.key}`, {
+        slug: building.licensee.slug,
+        name: building.licensee.name,
+        role: "licensee",
+        source: "Grouped from the rental license legal name on records where the licensee is a company.",
+        note: "The license legal name is often an LLC that owns the building. It is not automatically a third-party manager.",
+      }, card, building);
+    }
+    if (building.ownerRecord) {
+      accumulate(ownersIn, building.ownerRecord.key, {
+        slug: building.ownerRecord.slug,
+        name: building.ownerRecord.name,
+        role: "owner",
+        source: "Grouped from the OPA owner name when a parcel matched, otherwise from the owner name on the rental license.",
+        note: "Owner names are copied from City records. A brand that is not written on those records is not added.",
+      }, card, building);
+    }
+  }
+
+  const companies = finalizeEntities(companiesIn, "company");
+  const owners = finalizeEntities(ownersIn, "owner");
+  const companyByKey = new Map(companies.map((entity) => [entity.linkKey, entity]));
+  const ownerByKey = new Map(owners.map((entity) => [entity.linkKey, entity]));
+
+  const neighborhoodCounts = new Map();
+  for (const building of selected) {
+    neighborhoodCounts.set(building.neighborhoodSlug, (neighborhoodCounts.get(building.neighborhoodSlug) || 0) + 1);
+  }
+
+  const published = selected.map((building) => {
+    const neighborhoodOk = (neighborhoodCounts.get(building.neighborhoodSlug) || 0) >= config.minBuildingsForNeighborhood;
+    const managerEntity = building.manager
+      ? companyByKey.get(building.manager.brand ? building.manager.slug : building.manager.key)
+      : null;
+    const licenseeEntity = building.licensee ? companyByKey.get(`lic:${building.licensee.key}`) : null;
+    const ownerEntity = building.ownerRecord ? ownerByKey.get(building.ownerRecord.key) : null;
+    const opa = building.opa;
+    return {
+      slug: building.slug,
+      address: building.address,
+      zip: building.zip,
+      neighborhood: building.neighborhood,
+      neighborhoodSlug: neighborhoodOk ? building.neighborhoodSlug : "",
+      owner: building.owner,
+      owner2: building.owner2,
+      ownerCount: building.ownerCount || (building.owner ? 1 : 0),
+      ownerSlug: ownerEntity?.slug || "",
+      manager: building.manager?.name || "",
+      managerSlug: managerEntity?.slug || "",
+      managerSource: building.manager?.source || "",
+      licensee: building.licensee?.name || building.licenseItems[0]?.legalName || "",
+      licenseeSlug: licenseeEntity?.slug || "",
+      buildingName: building.buildingName,
+      units: building.units,
+      opaCategory: opa?.category_code_description || "",
+      buildingType: opa?.building_code_description_new || opa?.building_code_description || "",
+      yearBuilt: cleanYear(opa?.year_built),
+      stories: opa?.number_stories ?? "",
+      zoning: opa?.zoning || "",
+      livableArea: opa?.total_livable_area ?? "",
+      marketValue: opa?.market_value ?? "",
+      opaAccount: building.parcels[0] || "",
+      parcelCount: building.parcels.length,
+      ownerOccupied: building.ownerOccupied,
+      licenses: building.licenseItems,
+      licenseCount: building.licenseCount,
+      violations: building.violations,
+      vOpen: building.vOpen,
+      vClosed: building.vClosed,
+      vOther: building.vOther,
+      vByCat: building.vByCat,
+      violationTotal: building.violationTotal,
+      streetSlug: building.streetSlug,
+      streetName: building.streetName,
+      nearby: [],
+    };
+  });
+
+  const byStreet = new Map();
+  for (const building of published) {
+    const key = `${building.zip}|${building.streetSlug}`;
+    if (!byStreet.has(key)) byStreet.set(key, []);
+    byStreet.get(key).push(building);
+  }
+  for (const building of published) {
+    const peers = byStreet.get(`${building.zip}|${building.streetSlug}`) || [];
+    building.nearby = peers
+      .filter((peer) => peer.slug !== building.slug)
+      .slice(0, 6)
+      .map((peer) => ({
+        slug: peer.slug,
+        address: peer.address,
+        zip: peer.zip,
+        neighborhood: peer.neighborhood,
+        units: peer.units,
+        open: peer.vOpen,
+      }));
+  }
+
+  const publishedBySlug = new Map(published.map((building) => [building.slug, building]));
+  function cardsFor(buildings) {
+    return buildings.map((building) => {
+      const page = publishedBySlug.get(building.slug);
+      return {
+        slug: page.slug,
+        address: page.address,
+        zip: page.zip,
+        neighborhood: page.neighborhood,
+        neighborhoodSlug: page.neighborhoodSlug,
+        units: page.units,
+        open: page.vOpen,
+        owner: page.owner,
+        manager: page.manager,
+      };
+    });
+  }
+
+  const neighborhoods = NEIGHBORHOODS.map((neighborhood) => {
+    const members = published.filter((building) => building.neighborhoodSlug === neighborhood.slug);
+    const units = members.reduce((sum, building) => sum + building.units, 0);
+    const open = members.reduce((sum, building) => sum + building.vOpen, 0);
+    return {
+      ...neighborhood,
+      buildings: members.length,
+      units,
+      open,
+      cards: cardsFor(members).sort((a, b) => b.open - a.open || b.units - a.units || a.address.localeCompare(b.address)),
+    };
+  }).filter((neighborhood) => neighborhood.buildings >= config.minBuildingsForNeighborhood);
+
+  function membersForCorridor(slug) {
+    if (slug === "university-city") return selected.filter((building) => building.zip === "19104");
+    if (slug === "drexel") return selected.filter((building) => inDrexelArea(building.zip, building.streetKey));
+    if (slug === "temple") return selected.filter((building) => TEMPLE_ZIPS.has(building.zip));
+    return [];
+  }
+
+  const streets = [];
+  const corridors = CORRIDORS.map((corridor) => {
+    const members = membersForCorridor(corridor.slug);
+    const streetMap = new Map();
+    for (const building of members) {
+      if (!building.streetSlug || ["list", "page", "p"].includes(building.streetSlug)) continue;
+      // Drexel-area streets get a street page under /student/drexel/ only, so the same street is not published twice.
+      if (corridor.slug === "university-city" && inDrexelArea(building.zip, building.streetKey)) continue;
+      if (!streetMap.has(building.streetSlug)) {
+        streetMap.set(building.streetSlug, { slug: building.streetSlug, name: building.streetName, members: [] });
+      }
+      streetMap.get(building.streetSlug).members.push(building);
+    }
+    const streetList = [...streetMap.values()]
+      .filter((street) => street.members.length >= config.minBuildingsForStreet)
+      .sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name))
+      .slice(0, config.maxStreetsPerCorridor)
+      .map((street) => {
+        const copy = streetCopy(corridor.slug, street.name, street.members.length);
+        return {
+          corridor: corridor.slug,
+          slug: street.slug,
+          name: street.name,
+          buildings: street.members.length,
+          ...copy,
+          cards: cardsFor(street.members).sort((a, b) => a.address.localeCompare(b.address)),
+        };
+      });
+    streets.push(...streetList);
+    return {
+      ...corridor,
+      buildings: members.length,
+      units: members.reduce((sum, building) => sum + building.units, 0),
+      open: members.reduce((sum, building) => sum + (building.vOpen || 0), 0),
+      streets: streetList.map(({ cards, ...street }) => street),
+      cards: cardsFor(members).sort((a, b) => b.open - a.open || b.units - a.units || a.address.localeCompare(b.address)),
+    };
+  });
+
+  const rankable = companies.filter(
+    (entity) => entity.buildings >= config.minRankBuildings && entity.units >= config.minRankUnits && entity.violationsPerUnit != null,
+  );
+  const rankings = {
+    largestCompanies: companies.slice(0, 15).map(summary),
+    highestOpenPerUnit: rankable
+      .slice()
+      .sort((a, b) => b.violationsPerUnit - a.violationsPerUnit || b.openViolations - a.openViolations || a.name.localeCompare(b.name))
+      .slice(0, 15)
+      .map(summary),
+    largestOwners: owners.slice(0, 15).map(summary),
+  };
+
+  const brands = BRANDS.map((brand) => {
+    const found = companies.find((company) => company.slug === brand.slug && company.role === "brand");
+    return {
+      slug: brand.slug,
+      name: brand.name,
+      matched: Boolean(found),
+      buildings: found?.buildings || 0,
+      units: found?.units || 0,
+      openViolations: found?.openViolations || 0,
+      violationsPerUnit: found?.violationsPerUnit ?? null,
+      source: brand.source,
+      note: brand.note,
+      sample: (found?.cards || []).slice(0, 8).map((card) => card.address),
+    };
+  });
+
+  const fetchedAt = new Date().toISOString();
+  const meta = {
+    fetchedAt,
+    lookbackStart: lookback,
+    siteUrl: config.siteUrl,
+    base: config.base,
+    maxBuildingPages: pageCapUsed,
+    requestedPageCap: config.maxBuildingPages,
+    capReduced: pageCapUsed !== config.maxBuildingPages,
+    licensesRead: licenses.length,
+    addressGroups: grouped.grouped,
+    excludedNonResidential: grouped.excludedNonResidential,
+    excludedOwnerOccupiedSf: grouped.excludedOwnerOccupiedSf,
+    skippedAddress: grouped.skippedAddress,
+    residentialBuildings: grouped.buildings.length,
+    buildingPages: published.length,
+    opaMatchedBuildings: opaMatched,
+    violationRows,
+    companyPages: companies.length,
+    ownerPages: owners.length,
+    neighborhoodPages: neighborhoods.length,
+    corridorPages: corridors.filter((corridor) => corridor.buildings > 0).length,
+    streetPages: streets.length,
+    categoryCounts,
+    brands,
+    rankings,
+    selectionNote: pageCapUsed === config.maxBuildingPages
+      ? SELECTION_NOTE
+      : `${SELECTION_NOTE} This build used a page cap of ${pageCapUsed} because City queries failed at the configured cap of ${config.maxBuildingPages}.`,
+    neighborhoods: neighborhoods.map(({ cards, ...item }) => item),
+    corridors: corridors.map(({ cards, ...item }) => item),
+    listPageSize: config.listPageSize,
+    tables: [
+      {
+        name: "business_licenses",
+        use: "Active rows with licensetype = Rental: address, license number, status, dates, units, legal name, business name, OPA owner, license contact.",
+      },
+      {
+        name: "opa_properties_public",
+        use: "Joined on parcel_number = license opa_account_num for owner_1, category, building type, year built, ZIP, stories, zoning, and assessed market value.",
+      },
+      {
+        name: "violations",
+        use: "violationcode, violationcodetitle, violationstatus, casestatus, violation and case dates, mostrecentinvestigation. Open cases are kept regardless of age. Other violations are kept from the lookback date forward.",
+      },
+    ],
+  };
+
+  const search = [];
+  for (const building of published) {
+    const hay = [building.address, building.buildingName, building.zip, building.neighborhood, building.owner, building.manager, building.licensee, "philadelphia"]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    search.push(["b", `building/${building.slug}/`, building.address, `${building.neighborhood || "Philadelphia"} · ${building.zip}`, hay]);
+  }
+  for (const company of companies) {
+    search.push(["c", `company/${company.slug}/`, company.name, `Licensee or manager · ${company.buildings} buildings`, `${company.name} philadelphia property management landlord`.toLowerCase()]);
+  }
+  for (const owner of owners) {
+    search.push(["o", `owner/${owner.slug}/`, owner.name, `Owner of record · ${owner.buildings} buildings`, `${owner.name} philadelphia owner landlord`.toLowerCase()]);
+  }
+
+  const routes = [
+    "",
+    "search/",
+    "about/",
+    "how-we-verify/",
+    "content-policy/",
+    "privacy/",
+    "terms/",
+    "violations/",
+    "companies/",
+    "owners/",
+    "neighborhood/",
+    "student/",
+  ];
+  const companyIndexPages = Math.max(1, Math.ceil(companies.length / config.listPageSize));
+  for (let page = 2; page <= companyIndexPages; page += 1) routes.push(`companies/page/${page}/`);
+  const ownerIndexPages = Math.max(1, Math.ceil(owners.length / config.listPageSize));
+  for (let page = 2; page <= ownerIndexPages; page += 1) routes.push(`owners/page/${page}/`);
+  for (const building of published) routes.push(`building/${building.slug}/`);
+  for (const company of companies) routes.push(...pagedRoutes(`company/${company.slug}/`, company.cards.length));
+  for (const owner of owners) routes.push(...pagedRoutes(`owner/${owner.slug}/`, owner.cards.length));
+  for (const neighborhood of neighborhoods) routes.push(...pagedRoutes(`neighborhood/${neighborhood.slug}/`, neighborhood.cards.length));
+  for (const corridor of corridors) {
+    routes.push(`student/${corridor.slug}/`);
+    const pages = Math.max(1, Math.ceil(corridor.cards.length / config.listPageSize));
+    for (let page = 2; page <= pages; page += 1) routes.push(`student/${corridor.slug}/list/${page}/`);
+  }
+  for (const street of streets) routes.push(`student/${street.corridor}/streets/${street.slug}/`);
+
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(publicDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, "buildings.json"), JSON.stringify(published));
+  fs.writeFileSync(path.join(outDir, "catalog.json"), JSON.stringify({ companies, owners, neighborhoods, corridors, streets }));
+  fs.writeFileSync(path.join(outDir, "meta.json"), JSON.stringify(meta));
+  fs.writeFileSync(path.join(publicDir, "search-index.json"), JSON.stringify(search));
+  writeSitemaps(routes, fetchedAt.slice(0, 10));
+  writeRobotsAndLlms(meta);
+
+  const report = {
+    licensesRead: meta.licensesRead,
+    residentialBuildings: meta.residentialBuildings,
+    buildingPages: meta.buildingPages,
+    companyPages: meta.companyPages,
+    ownerPages: meta.ownerPages,
+    neighborhoodPages: meta.neighborhoodPages,
+    corridorPages: meta.corridorPages,
+    streetPages: meta.streetPages,
+    routes: routes.length,
+    opaMatchedBuildings: meta.opaMatchedBuildings,
+    violationRows: meta.violationRows,
+    brands: meta.brands.map((brand) => ({
+      name: brand.name,
+      matched: brand.matched,
+      buildings: brand.buildings,
+      units: brand.units,
+      openViolations: brand.openViolations,
+    })),
+    corridors: meta.corridors.map((corridor) => ({
+      slug: corridor.slug,
+      buildings: corridor.buildings,
+      streets: corridor.streets.length,
+    })),
+    neighborhoods: meta.neighborhoods.length,
+    categoryCounts: meta.categoryCounts,
+  };
+  console.log(JSON.stringify(report, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,0 +1,50 @@
+---
+import Base from "../../layouts/Base.astro";
+import Crumbs from "../../components/Crumbs.astro";
+import BuildingList from "../../components/BuildingList.astro";
+import Pager from "../../components/Pager.astro";
+import catalog from "../../data/generated/catalog.json";
+import { pageCount, slicePage } from "../../lib/paging.js";
+import { formatNumber } from "../../lib/format.js";
+
+export function getStaticPaths() {
+  return catalog.corridors.map((corridor) => ({
+    params: { slug: corridor.slug },
+    props: { corridor, page: 1, pages: pageCount(corridor.cards.length) },
+  }));
+}
+const { corridor, page, pages } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const items = slicePage(corridor.cards, page);
+---
+<Base title={corridor.title} description={corridor.description}>
+  <div class="wrap">
+    <Crumbs items={[{ name: "Students", href: `${base}student/` }, { name: corridor.name }]} />
+    <h1>{corridor.h1}</h1>
+    <p class="lede">{corridor.description}</p>
+    {corridor.slug === "drexel" && (
+      <p>Drexel and Penn share ZIP 19104. This page keeps streets such as Lancaster, Powelton, Market, Hamilton, and the numbered streets in Powelton and Mantua. The rest of ZIP 19104 is on the <a href={`${base}student/university-city/`}>University City page</a>.</p>
+    )}
+    {corridor.slug === "university-city" && (
+      <p>Drexel-area street pages live under <a href={`${base}student/drexel/`}>Drexel off-campus housing</a> so the same street is not published twice. Buildings on those streets are still listed here.</p>
+    )}
+    <div class="stats">
+      <div class="stat"><b>{formatNumber(corridor.buildings)}</b><span>buildings</span></div>
+      <div class="stat"><b>{formatNumber(corridor.units)}</b><span>licensed units</span></div>
+      <div class="stat"><b>{formatNumber(corridor.open)}</b><span>open violations</span></div>
+    </div>
+    {corridor.streets.length > 0 && (
+      <>
+        <h2>Streets</h2>
+        <ul class="links">
+          {corridor.streets.map((street) => (
+            <li><a href={`${base}student/${corridor.slug}/streets/${street.slug}/`}>{street.name} ({street.buildings})</a></li>
+          ))}
+        </ul>
+      </>
+    )}
+    <h2>Licensed buildings</h2>
+    <BuildingList items={items} />
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}student/${corridor.slug}/` : `${base}student/${corridor.slug}/list/${target}/`)} />
+  </div>
+</Base>

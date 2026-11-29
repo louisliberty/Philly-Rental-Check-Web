@@ -1,0 +1,4 @@
+# Optional allowlist. One license street address per line.
+# Buildings listed here are published even when the page cap would otherwise skip them.
+# Use the address text from the City rental license, for example the line shown on a building page.
+# Lines starting with # are ignored. Do not put review text in this file.

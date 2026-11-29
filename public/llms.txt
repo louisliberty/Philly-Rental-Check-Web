@@ -1,0 +1,31 @@
+# Philly Rental Check
+
+> Public-record lookup for Philadelphia rental buildings, landlords, and property managers.
+
+Philly Rental Check publishes City of Philadelphia rental licenses, OPA ownership, and L&I violations.
+It does not invent ratings, scores, or reviews. Tenant reviews appear only after a person checks proof of tenancy and a JSON file is added to the site repository.
+The site is not affiliated with the City of Philadelphia.
+
+Data fetched: 2026-11-29T21:14:55.807Z
+Building pages in this build: 15000 (cap 15000).
+
+## Start here
+- [Home](https://louisliberty.github.io/Philly-Rental-Check-Web/)
+- [About the data](https://louisliberty.github.io/Philly-Rental-Check-Web/about/)
+- [How reviews are verified](https://louisliberty.github.io/Philly-Rental-Check-Web/how-we-verify/)
+- [Rental licenses and L&I violations](https://louisliberty.github.io/Philly-Rental-Check-Web/violations/)
+- [Property managers and licensees](https://louisliberty.github.io/Philly-Rental-Check-Web/companies/)
+- [Owners of record](https://louisliberty.github.io/Philly-Rental-Check-Web/owners/)
+- [Neighborhoods](https://louisliberty.github.io/Philly-Rental-Check-Web/neighborhood/)
+- [Student housing corridors](https://louisliberty.github.io/Philly-Rental-Check-Web/student/)
+
+## Sources
+- City of Philadelphia via the Carto SQL API: https://phl.carto.com/api/v2/sql
+- business_licenses (active Rental licenses)
+- opa_properties_public (owner and building attributes)
+- violations (violation code, title, case status, dates)
+
+## Do not treat as
+- A City website, an inspection, or legal advice
+- A complete list of every Philadelphia rental (pages are capped and unlicensed homes are excluded)
+- A rating of any landlord unless the page shows verified tenant reviews that exist as files in the repository

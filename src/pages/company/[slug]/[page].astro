@@ -1,0 +1,22 @@
+---
+import Base from "../../../layouts/Base.astro";
+import EntityPage from "../../../components/EntityPage.astro";
+import catalog from "../../../data/generated/catalog.json";
+import { pageCount } from "../../../lib/paging.js";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const entity of catalog.companies) {
+    const pages = pageCount(entity.cards.length);
+    for (let page = 2; page <= pages; page += 1) {
+      paths.push({ params: { slug: entity.slug, page: String(page) }, props: { entity, page, pages } });
+    }
+  }
+  return paths;
+}
+const { entity, page, pages } = Astro.props;
+const description = `${entity.name} portfolio, page ${page}. Published Philadelphia buildings grouped from City license and OPA records.`;
+---
+<Base title={`${entity.name} (page ${page}) | Philly Rental Check`} description={description}>
+  <EntityPage entity={entity} page={page} pages={pages} section="company" />
+</Base>

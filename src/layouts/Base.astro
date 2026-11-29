@@ -1,0 +1,76 @@
+---
+import "../styles/site.css";
+import meta from "../data/generated/meta.json";
+import { formatDate } from "../lib/format.js";
+
+const { title, description, jsonLd = null, includeSearch = false, robots = "index,follow" } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang="en" data-base={base}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Philly Rental Check" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="robots" content={robots} />
+    <meta name="theme-color" content="#0f3d4c" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    {json && <script type="application/ld+json" set:html={json} />}
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a class="brand" href={base}>
+          <span class="seal" aria-hidden="true">P</span>
+          <span>
+            <strong>Philly Rental Check</strong>
+            <small>City records before you sign</small>
+          </span>
+        </a>
+        <nav aria-label="Primary">
+          <a href={`${base}neighborhood/`}>Neighborhoods</a>
+          <a href={`${base}companies/`}>Managers</a>
+          <a href={`${base}owners/`}>Owners</a>
+          <a href={`${base}violations/`}>Violations</a>
+          <a href={`${base}student/`}>Students</a>
+          <a href={`${base}about/`}>About</a>
+        </nav>
+      </div>
+    </header>
+    <main id="content">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <nav aria-label="Footer">
+          <a href={`${base}about/`}>About</a>
+          <a href={`${base}how-we-verify/`}>How we verify reviews</a>
+          <a href={`${base}content-policy/`}>Content & takedown</a>
+          <a href={`${base}privacy/`}>Privacy</a>
+          <a href={`${base}terms/`}>Terms</a>
+        </nav>
+        <p class="disclaimer">
+          Building, license, and violation information comes from public records published by the City of Philadelphia.
+          Reviews, when present, are opinions of verified tenants and not statements of fact by Philly Rental Check.
+          Philly Rental Check is not affiliated with the City of Philadelphia or the Department of Licenses and Inspections.
+        </p>
+        <p class="fine">
+          City data fetched {formatDate(meta.fetchedAt)}. This site is not legal advice.
+          <a href={`${base}about/`}>Sources, page cap, and limits</a>.
+        </p>
+      </div>
+    </footer>
+    {includeSearch && <script src={`${base}search.js`} defer></script>}
+  </body>
+</html>

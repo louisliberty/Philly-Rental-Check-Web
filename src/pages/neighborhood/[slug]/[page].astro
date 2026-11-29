@@ -1,0 +1,30 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Crumbs from "../../../components/Crumbs.astro";
+import BuildingList from "../../../components/BuildingList.astro";
+import Pager from "../../../components/Pager.astro";
+import catalog from "../../../data/generated/catalog.json";
+import { pageCount, slicePage } from "../../../lib/paging.js";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const neighborhood of catalog.neighborhoods) {
+    const pages = pageCount(neighborhood.cards.length);
+    for (let page = 2; page <= pages; page += 1) {
+      paths.push({ params: { slug: neighborhood.slug, page: String(page) }, props: { neighborhood, page, pages } });
+    }
+  }
+  return paths;
+}
+const { neighborhood, page, pages } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const items = slicePage(neighborhood.cards, page);
+---
+<Base title={`${neighborhood.name} rentals, page ${page} | Philly Rental Check`} description={`Page ${page} of published licensed rentals filed under ${neighborhood.name} in Philadelphia.`}>
+  <div class="wrap">
+    <Crumbs items={[{ name: "Neighborhoods", href: `${base}neighborhood/` }, { name: neighborhood.name, href: `${base}neighborhood/${neighborhood.slug}/` }, { name: `Page ${page}` }]} />
+    <h1>{neighborhood.name} rentals (page {page})</h1>
+    <BuildingList items={items} />
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}neighborhood/${neighborhood.slug}/` : `${base}neighborhood/${neighborhood.slug}/${target}/`)} />
+  </div>
+</Base>

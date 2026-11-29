@@ -1,0 +1,21 @@
+---
+const { value = "" } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+<form class="search-form" action={`${base}search/`} method="get" role="search">
+  <label for="q">Search published buildings and companies</label>
+  <input
+    id="q"
+    type="search"
+    name="q"
+    value={value}
+    placeholder="Search by Philly street address, building name, or management company..."
+    data-search
+    autocomplete="off"
+  />
+  <button type="submit">Search</button>
+</form>
+<div data-results></div>
+<noscript>
+  <p class="note">Search suggestions need JavaScript. Every building, neighborhood, and company page below is a normal link and works with JavaScript off.</p>
+</noscript>

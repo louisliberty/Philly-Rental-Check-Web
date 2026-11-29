@@ -1,1 +1,109 @@
-# Philly-Rental-Check-Web
+# Philly Rental Check
+
+Static website for Philadelphia renters to check a building, a landlord, and a property manager before signing a lease. Pages are plain HTML built from City of Philadelphia open data. There is no database and no Supabase.
+
+Search runs in the browser. Every fact on a page is in the HTML, so the site still reads with JavaScript turned off.
+
+## Go live on GitHub Pages
+
+The workflow deploys with the official GitHub Pages artifact actions (`actions/upload-pages-artifact` and `actions/deploy-pages`). Generated HTML is not committed.
+
+1. Merge this project to `main`.
+2. On GitHub, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. Open the **Actions** tab, select **Refresh data and deploy**, and click **Run workflow**. The push to `main` may already have started a run. If that run failed because Pages was not enabled yet, run the workflow again after step 2.
+4. When the deploy job is green, the site is at `https://louisliberty.github.io/Philly-Rental-Check-Web/`.
+
+The nightly job is `.github/workflows/pages.yml`. It runs on every push to `main`, every day at 09:15 UTC, and whenever you start it by hand. Pull requests build and test, and they do not deploy.
+
+## Custom domain
+
+1. Set `customDomain` in `site.config.mjs` to the bare hostname (`phillyrentalcheck.com`), or set the Actions variable `CUSTOM_DOMAIN` to that hostname.
+2. Leave `BASE_PATH` unset so the build uses `/`.
+3. The build writes a `CNAME` file into the Pages artifact.
+4. In **Settings → Pages → Custom domain**, enter the same hostname and follow GitHub’s DNS instructions (an `A`/`AAAA` record or a `www` `CNAME` to `louisliberty.github.io`).
+5. Run the workflow again.
+
+`SITE_URL` and `BASE_PATH` override the derived URL if you need a one-off preview. With no custom domain, the project-site base path is `/Philly-Rental-Check-Web`.
+
+## Review form
+
+Reviews are not stored in a database. Set the form URL in one place:
+
+- `reviewFormUrl` in `site.config.mjs`, or
+- the `REVIEW_FORM_URL` environment variable (repository variable on the Actions job is enough).
+
+The default is a Tally placeholder (`https://tally.so/r/PLACEHOLDER`). Replace it with the real form before you ask tenants to write. Point every building page’s “Be the first verified tenant to review this building” link at a form that asks for proof of tenancy. The form itself is external. This repository only publishes reviews you approve.
+
+`CONTACT_EMAIL` changes the address on the policy pages. The default is `thelouisliberty@gmail.com`.
+
+## How Louis approves a review
+
+There are no sample reviews in this repo. Do not add fictional ones.
+
+1. A tenant submits the external form and includes proof of tenancy (a lease, a license letter, or similar). Keep that proof off GitHub. Do not commit photos of IDs or leases.
+2. Louis checks that the proof matches the address and the dates. If it does not, stop.
+3. Add a JSON file under `data/reviews/`. `verified` must be `true`. Ratings are integers from 1 to 5 for maintenance, responsiveness, pests, heat and hot water (`heatHotWater`), deposit return (`depositReturn`), noise, and value. See `data/reviews/README.md` for every field.
+4. `addressSlug` is the slug in the building URL (`/building/1234-n-broad-st/` → `1234-n-broad-st`).
+5. If that building was cut by the page cap, add one license address per line to `data/include-addresses.txt` so the next build publishes it.
+6. Commit and push to `main`. The workflow fetches data, rebuilds, and deploys. The review appears only on that building, and only then does the page get review stars or `AggregateRating` markup.
+
+An invalid JSON file fails the build instead of being skipped.
+
+## Nightly refresh
+
+`pages.yml` checks out the repo, runs the unit tests, runs `npm run data` (live Carto queries), runs `astro build`, uploads `dist`, and deploys. `DATA_REFRESH=1` skips the local fetch cache. A failed run leaves the previous GitHub Pages deploy in place.
+
+The data script reads:
+
+| Table | What it is used for |
+| --- | --- |
+| `business_licenses` | Active `licensetype = 'Rental'` rows: address, license number, status, issue and expiration dates, units, legal name, business name, OPA owner, license contact |
+| `opa_properties_public` | Owner, category, building type, year built, ZIP, stories, zoning, assessed market value. Join key: `parcel_number = opa_account_num` |
+| `violations` | `violationcode`, `violationcodetitle`, violation status, case status, violation and case dates, `mostrecentinvestigation` |
+
+Violation titles are on the current `violations` table, so pages can say what a violation is. The legacy `li_violations` table is not copied. Case open/closed state and the latest inspection time come from columns on `violations`, so `case_investigations` is not fetched separately.
+
+Open cases are kept at any age. Other violations are kept from a lookback window (`violationLookbackYears`, default 4). Each building page stores at most 40 lines and shows the total.
+
+## Page-count cap
+
+GitHub Pages artifacts must stay under 1 GB. Publishing every active rental address (about 94,000) with violation text would press that limit and would mostly be single-family rentals.
+
+`maxBuildingPages` in `site.config.mjs` defaults to **15000**. Override it with `MAX_BUILDING_PAGES`.
+
+City queries are paginated, retried, and limited to 90 seconds each. If the parcel queries for OPA or violations still fail, the fetch retries at half the page cap, then half again, down to 2,500 buildings, and records that reduction in the build.
+
+Within the cap, the build keeps addresses in this order:
+
+1. Addresses listed in `data/include-addresses.txt`, and any building that already has an approved review.
+2. Licenses that name PMC, OCF, a legal/owner name starting with `POST `, or Alterra.
+3. Buildings with 3 or more licensed units.
+4. Any other licensed building with an open L&I case.
+5. Two-unit buildings in the Penn, Drexel, or Temple ZIP corridors (19104, 19122, 19121, 19133).
+6. Remaining two-unit buildings, then other licensed rentals, if the cap still has room.
+
+Owner-occupied single-family homes are not published. Pure hotel and pure assisted-living licenses are not published. Houses with no active rental license are never included.
+
+Company hubs are created for matched brand names, and for other company legal names or named agents with at least 4 buildings or 40 units (`minPortfolioBuildings`, `minPortfolioUnits`). “Highest open violations per unit” only includes groups with at least 2 buildings and 30 units. That list is arithmetic on City records. It is not an opinion.
+
+Name matching is incomplete on purpose. A manager who is not written on the license, the license contact, or the OPA owner is not added. POST Brothers does not appear as that exact string on the active rental licenses checked while building this project. The POST page is only licensees whose public name starts with `POST `.
+
+## Local development
+
+```bash
+npm ci
+npm test
+npm run data    # writes src/data/generated and the sitemap, robots.txt, llms.txt, search index
+npm run build
+npm run preview
+```
+
+`npm run build:site` fetches, builds, and checks `dist`. The fetch cache in `data/cache/` is gitignored and is reused for 18 hours unless `DATA_REFRESH=1`.
+
+Generated HTML, the search index, and sitemaps are build outputs. Do not commit them.
+
+## Rankings and reviews
+
+- **Top** on the homepage means the most licensed units.
+- **Worst** means the most open L&I violations per licensed unit, among portfolios large enough to measure. The pages say that in plain language.
+- Reviews ship as zero files. Stars and `AggregateRating` appear only after a real verified file is added.

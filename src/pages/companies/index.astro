@@ -1,0 +1,82 @@
+---
+import Base from "../../layouts/Base.astro";
+import Pager from "../../components/Pager.astro";
+import catalog from "../../data/generated/catalog.json";
+import meta from "../../data/generated/meta.json";
+import { pageCount, slicePage } from "../../lib/paging.js";
+import { formatNumber, rateNumber } from "../../lib/format.js";
+
+const page = 1;
+const pages = pageCount(catalog.companies.length);
+const items = slicePage(catalog.companies, page);
+const base = import.meta.env.BASE_URL;
+const description = "Philadelphia property managers and rental-license companies matched from City license contacts, legal names, and OPA owners. Largest portfolios and highest open violations per unit are labeled as public-record math.";
+---
+<Base title="Philadelphia Property Management Companies | Philly Rental Check" description={description}>
+  <div class="wrap">
+    <h1>Property managers and licensees</h1>
+    <p class="lede">
+      A company page exists only when the City license or OPA owner record names that company, or when several buildings share a company legal name.
+      Portfolios are not filled in from marketing sites.
+    </p>
+    <h2>Names we looked for</h2>
+    <ul class="cards">
+      {meta.brands.map((brand) => (
+        <li>
+          {brand.matched ? (
+            <a href={`${base}company/${brand.slug}/`}>
+              <span class="card-title">{brand.name}</span>
+              <span class="card-meta">{brand.buildings} buildings · {formatNumber(brand.units)} units · {brand.openViolations} open</span>
+            </a>
+          ) : (
+            <div style="padding:0.7rem 0.1rem">
+              <span class="card-title">{brand.name}</span>
+              <span class="card-meta">No active rental license in this extract matched.</span>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+    <div class="split section">
+      <div>
+        <h2>Largest by licensed units</h2>
+        <ol class="rank">
+          {meta.rankings.largestCompanies.map((item) => (
+            <li>
+              <a href={`${base}company/${item.slug}/`}>
+                <strong>{item.name}</strong>
+                <em>{formatNumber(item.units)} units · {item.buildings} buildings</em>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h2>Highest open violations per unit</h2>
+        <p class="sub">Minimum 2 buildings and 30 units. This is not an opinion ranking.</p>
+        <ol class="rank">
+          {meta.rankings.highestOpenPerUnit.map((item) => (
+            <li>
+              <a href={`${base}company/${item.slug}/`}>
+                <strong>{item.name}</strong>
+                <em>{rateNumber(item.violationsPerUnit)} per unit · {item.openViolations} open</em>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+    <h2 class="section">All matched names</h2>
+    <ul class="cards">
+      {items.map((item) => (
+        <li>
+          <a href={`${base}company/${item.slug}/`}>
+            <span class="card-title">{item.name}</span>
+            <span class="card-meta">{item.role} · {formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}companies/` : `${base}companies/page/${target}/`)} />
+  </div>
+</Base>

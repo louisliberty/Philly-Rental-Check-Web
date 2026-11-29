@@ -1,0 +1,41 @@
+---
+import Crumbs from "./Crumbs.astro";
+import BuildingList from "./BuildingList.astro";
+import Pager from "./Pager.astro";
+import { slicePage } from "../lib/paging.js";
+import { formatNumber, rateNumber } from "../lib/format.js";
+
+const { entity, page, pages, section } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const roleLabel = {
+  brand: "Matched management name",
+  manager: "Named on the license",
+  licensee: "License legal name",
+  owner: "Owner of record",
+};
+const items = slicePage(entity.cards, page);
+const prefix = `${base}${section}/${entity.slug}/`;
+function hrefFor(target) {
+  return target <= 1 ? prefix : `${prefix}${target}/`;
+}
+---
+<div class="wrap">
+  <Crumbs items={[{ name: section === "owner" ? "Owners" : "Managers", href: `${base}${section === "owner" ? "owners" : "companies"}/` }, { name: entity.name }]} />
+  <p class="sub">{roleLabel[entity.role] || "Portfolio"}</p>
+  <h1>{entity.name}{page > 1 ? ` (page ${page})` : ""}</h1>
+  <p>{entity.source}</p>
+  {entity.note && <p class="note">{entity.note}</p>}
+  <div class="stats">
+    <div class="stat"><b>{formatNumber(entity.buildings)}</b><span>published buildings</span></div>
+    <div class="stat"><b>{formatNumber(entity.units)}</b><span>licensed units</span></div>
+    <div class="stat"><b>{formatNumber(entity.openViolations)}</b><span>open violations</span></div>
+    <div class="stat"><b>{rateNumber(entity.violationsPerUnit)}</b><span>open violations per unit</span></div>
+  </div>
+  <p class="sub">
+    Open violations per licensed unit counts open L&amp;I cases on the published buildings in this group, divided by licensed units.
+    It is a public-record ratio, not a rating and not a statement that this {section === "owner" ? "owner" : "name"} is better or worse than another.
+  </p>
+  <h2>Buildings in this group</h2>
+  <BuildingList items={items} />
+  <Pager page={page} pages={pages} hrefFor={hrefFor} />
+</div>

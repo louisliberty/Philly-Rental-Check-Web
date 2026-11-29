@@ -1,0 +1,36 @@
+---
+import Base from "../layouts/Base.astro";
+import LawyerNote from "../components/LawyerNote.astro";
+import { resolveRuntimeConfig } from "../../site.config.mjs";
+const runtime = resolveRuntimeConfig();
+---
+<Base title="Privacy | Philly Rental Check" description="Philly Rental Check is a static site. Search runs in the browser. Review proof of tenancy is not stored in the public repository.">
+  <div class="wrap prose">
+    <LawyerNote />
+    <h1>Privacy</h1>
+    <p>
+      Philly Rental Check is a static website. Pages are files. There is no account system and no review database on this site.
+      The pages you are reading do not set analytics cookies and do not run a tracking pixel.
+    </p>
+    <h2>Search</h2>
+    <p>
+      When you type in the search box, your browser downloads a prebuilt index and filters it locally. The words you type are not sent to Philly Rental Check as a search query.
+      If you submit the form, the query is placed in the page address (<code>?q=</code>) so the results page can read it. That address may appear in your browser history and in the logs of the host that serves the files.
+    </p>
+    <h2>Hosting logs</h2>
+    <p>
+      The site is hosted on GitHub Pages unless a custom domain is pointed at the same files. GitHub, your network provider, and any content-delivery network in front of the site can log IP addresses and the URLs requested. Those logs are governed by the host, not by a Philly Rental Check account.
+    </p>
+    <h2>Reviews and proof of tenancy</h2>
+    <p>
+      The review form is a third-party form (the URL is set in the site config). That service has its own privacy policy and receives whatever you submit, including proof of tenancy.
+      Approved review text is stored in the public git repository. Proof documents, ID images, and lease scans are not supposed to be committed. If one is committed by mistake, email <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a> and ask for the file to be removed from the repository history as well as the latest build.
+    </p>
+    <h2>Public records</h2>
+    <p>
+      Owner names, license numbers, and violation descriptions are already public City records. Republishing them does not come from a tenant account. Requests to erase a City record from this mirror are covered by the <a href={`${import.meta.env.BASE_URL}content-policy/`}>content policy</a>.
+    </p>
+    <h2>Children</h2>
+    <p>The site is written for adults who rent or are about to rent. It is not directed at children, and it does not knowingly collect their information.</p>
+  </div>
+</Base>

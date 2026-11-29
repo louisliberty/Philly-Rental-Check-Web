@@ -1,0 +1,50 @@
+---
+import Base from "../../layouts/Base.astro";
+import Crumbs from "../../components/Crumbs.astro";
+import BuildingList from "../../components/BuildingList.astro";
+import Pager from "../../components/Pager.astro";
+import catalog from "../../data/generated/catalog.json";
+import { pageCount, slicePage } from "../../lib/paging.js";
+import { formatNumber } from "../../lib/format.js";
+import { breadcrumbNode } from "../../../scripts/lib/schema.mjs";
+
+export function getStaticPaths() {
+  return catalog.neighborhoods.map((neighborhood) => ({
+    params: { slug: neighborhood.slug },
+    props: { neighborhood, page: 1, pages: pageCount(neighborhood.cards.length) },
+  }));
+}
+const { neighborhood, page, pages } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const items = slicePage(neighborhood.cards, page);
+const description = `${neighborhood.name} rental buildings in Philadelphia: ${neighborhood.buildings} published licensed addresses, ${neighborhood.units} units, and ${neighborhood.open} open L&I violations. ZIP codes ${neighborhood.zips.join(", ") || "vary"}.`;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    breadcrumbNode([
+      { name: "Home", url: new URL(import.meta.env.BASE_URL, Astro.site).href },
+      { name: "Neighborhoods", url: new URL(`${base}neighborhood/`, Astro.site).href },
+      { name: neighborhood.name, url: pageUrl },
+    ]),
+  ],
+};
+---
+<Base title={`${neighborhood.name} Apartments & Landlord Records | Philadelphia`} description={description} jsonLd={jsonLd}>
+  <div class="wrap">
+    <Crumbs items={[{ name: "Neighborhoods", href: `${base}neighborhood/` }, { name: neighborhood.name }]} />
+    <h1>{neighborhood.name} rentals</h1>
+    <p class="lede">
+      Published buildings with an active Philadelphia rental license
+      {neighborhood.zips.length ? ` in ZIP ${neighborhood.zips.join(", ")}` : ""}.
+      This ZIP group is labeled {neighborhood.name}. It is not a survey of every apartment, and it is not a neighborhood rating.
+    </p>
+    <div class="stats">
+      <div class="stat"><b>{formatNumber(neighborhood.buildings)}</b><span>buildings</span></div>
+      <div class="stat"><b>{formatNumber(neighborhood.units)}</b><span>licensed units</span></div>
+      <div class="stat"><b>{formatNumber(neighborhood.open)}</b><span>open violations</span></div>
+    </div>
+    <BuildingList items={items} />
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}neighborhood/${neighborhood.slug}/` : `${base}neighborhood/${neighborhood.slug}/${target}/`)} />
+  </div>
+</Base>
