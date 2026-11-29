@@ -1,0 +1,19 @@
+---
+import Base from "../layouts/Base.astro";
+const base = import.meta.env.BASE_URL;
+---
+<Base title="Page not found | Philly Rental Check" description="That Philly Rental Check page is not in this build." robots="noindex">
+  <div class="wrap">
+    <h1>That page is not in this build</h1>
+    <p class="lede">
+      The address may be outside the page cap, may not have an active rental license, or the URL may be mistyped.
+      Unlicensed owner-occupied houses are not given pages.
+    </p>
+    <ul class="links">
+      <li><a href={base}>Home</a></li>
+      <li><a href={`${base}neighborhood/`}>Neighborhoods</a></li>
+      <li><a href={`${base}companies/`}>Companies</a></li>
+      <li><a href={`${base}search/`}>Search</a></li>
+    </ul>
+  </div>
+</Base>

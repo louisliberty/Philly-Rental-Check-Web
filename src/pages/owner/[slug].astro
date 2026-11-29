@@ -1,0 +1,30 @@
+---
+import Base from "../../layouts/Base.astro";
+import EntityPage from "../../components/EntityPage.astro";
+import catalog from "../../data/generated/catalog.json";
+import { pageCount } from "../../lib/paging.js";
+import { breadcrumbNode } from "../../../scripts/lib/schema.mjs";
+
+export function getStaticPaths() {
+  return catalog.owners.map((entity) => ({
+    params: { slug: entity.slug },
+    props: { entity, page: 1, pages: pageCount(entity.cards.length) },
+  }));
+}
+const { entity, page, pages } = Astro.props;
+const description = `${entity.name}: owner of record for ${entity.buildings} published Philadelphia rental buildings and ${entity.units} licensed units. ${entity.openViolations} open L&I violations. Name comes from OPA or the rental license.`;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    breadcrumbNode([
+      { name: "Home", url: new URL(import.meta.env.BASE_URL, Astro.site).href },
+      { name: "Owners", url: new URL(`${import.meta.env.BASE_URL}owners/`, Astro.site).href },
+      { name: entity.name, url: pageUrl },
+    ]),
+  ],
+};
+---
+<Base title={`${entity.name} | Philadelphia Building Owner Records`} description={description} jsonLd={jsonLd}>
+  <EntityPage entity={entity} page={page} pages={pages} section="owner" />
+</Base>

@@ -1,0 +1,111 @@
+---
+import Base from "../layouts/Base.astro";
+import SearchBox from "../components/SearchBox.astro";
+import meta from "../data/generated/meta.json";
+import { homeGraph } from "../../scripts/lib/schema.mjs";
+import { formatNumber, rateNumber } from "../lib/format.js";
+
+const base = import.meta.env.BASE_URL;
+const description =
+  "Check a Philadelphia landlord, apartment, or property manager before you sign. See rental licenses, L&I violations, and verified tenant reviews. No invented ratings.";
+const openTotal = Object.values(meta.categoryCounts).reduce((sum, row) => sum + row.open, 0);
+const jsonLd = homeGraph({
+  siteUrl: `${meta.siteUrl}/`,
+  searchUrl: `${meta.siteUrl}/search/?q={search_term_string}`,
+  description,
+});
+const featured = meta.neighborhoods.filter((item) => item.featured);
+---
+<Base title="Philadelphia Landlord & Apartment Reviews | Check Violations & Ratings" description={description} jsonLd={jsonLd} includeSearch={true}>
+  <div class="wrap">
+    <p class="lede">Philadelphia landlord reviews and Philadelphia apartment reviews should start with the record, not a rumor.</p>
+    <h1>Check Your Philly Landlord & Building Before You Sign a Lease</h1>
+    <p class="lede">
+      Look up a rental license, see who owns the building, and read L&I code violations before you sign.
+      Philly Rental Check does not invent Philly landlord ratings. Verified tenant reviews appear only after proof of tenancy is checked.
+      Use it to check a landlord in Philadelphia, research a landlord, and spot Philly apartment red flags that are already in the City file.
+    </p>
+    <SearchBox />
+    <div class="stats">
+      <div class="stat"><b>{formatNumber(meta.buildingPages)}</b><span>building pages in this build</span></div>
+      <div class="stat"><b>{formatNumber(meta.licensesRead)}</b><span>active rental licenses read</span></div>
+      <div class="stat"><b>{formatNumber(openTotal)}</b><span>open violations on published buildings</span></div>
+    </div>
+    <p class="sub">Counts are from this build of City data, not a citywide grade. The page cap is documented on <a href={`${base}about/`}>About</a>.</p>
+
+    <section class="section">
+      <h2>Browse Top &amp; Worst Property Management Companies in Philadelphia</h2>
+      <p class="sub">
+        Top means the largest portfolios by licensed unit count. Worst means the most open L&amp;I violations per licensed unit.
+        Both numbers come from public licenses and violation records. Open violations include fire-code, sanitation, structural, and other City cases, not only heat or pests. They are not Philly property manager ratings, not opinions, and not Philadelphia property management reviews.
+      </p>
+      <div class="split">
+        <div class="panel">
+          <h3>Largest portfolios</h3>
+          <p class="sub">By licensed units on the records we matched. Not a quality ranking.</p>
+          <ol class="rank">
+            {meta.rankings.largestCompanies.map((item) => (
+              <li>
+                <a href={`${base}company/${item.slug}/`}>
+                  <strong>{item.name}</strong>
+                  <em>{formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open</em>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div class="panel">
+          <h3>Highest open violations per unit</h3>
+          <p class="sub">Only portfolios with at least 2 buildings and 30 licensed units. A higher ratio is not a verdict.</p>
+          {meta.rankings.highestOpenPerUnit.length === 0 ? (
+            <p>No matched company in this build meets the minimum size.</p>
+          ) : (
+            <ol class="rank">
+              {meta.rankings.highestOpenPerUnit.map((item) => (
+                <li>
+                  <a href={`${base}company/${item.slug}/`}>
+                    <strong>{item.name}</strong>
+                    <em>{rateNumber(item.violationsPerUnit)} open per unit · {item.openViolations} open · {formatNumber(item.units)} units</em>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+      <p><a href={`${base}companies/`}>All matched companies and licensees</a> · <a href={`${base}owners/`}>Owners of record</a></p>
+    </section>
+
+    <section class="section">
+      <h2>Explore Philly Apartment Reviews by Neighborhood</h2>
+      <p class="sub">
+        University City, Fishtown, Center City, and the rest of the ZIP groups below.
+        Neighborhood pages list licensed buildings we published, which is the public-record side of Philly rental reviews and tenant reviews in Philadelphia.
+        ZIP codes are a rough boundary, not an official neighborhood map.
+      </p>
+      <ul class="links">
+        {featured.map((item) => (
+          <li><a href={`${base}neighborhood/${item.slug}/`}>{item.name}</a></li>
+        ))}
+      </ul>
+      <p><a href={`${base}neighborhood/`}>All neighborhoods</a></p>
+      <h3>Off-campus housing near Penn, Drexel, and Temple</h3>
+      <p class="sub">Street pages target searches like Walnut St University City apartments and off campus housing Temple.</p>
+      <ul class="links">
+        {meta.corridors.map((item) => (
+          <li><a href={`${base}student/${item.slug}/`}>{item.name}</a></li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>Look Up Philly L&amp;I Code Violations &amp; Rental Licenses</h2>
+      <p class="sub">
+        Philadelphia rental license lookup and Philly apartment code violations are grouped into Heat &amp; Hot Water, Pests, Fire Safety, Structural, Sanitation, and Other.
+        Each line keeps the City’s code and title, plus whether the case is open or closed.
+        Who owns my building in Philadelphia is the OPA owner on the same page, which is often an LLC.
+      </p>
+      <p><a href={`${base}violations/`}>How licenses, cases, and violation categories work</a></p>
+    </section>
+  </div>
+</Base>

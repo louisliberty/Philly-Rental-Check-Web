@@ -1,0 +1,24 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import Crumbs from "../../../../components/Crumbs.astro";
+import BuildingList from "../../../../components/BuildingList.astro";
+import catalog from "../../../../data/generated/catalog.json";
+
+export function getStaticPaths() {
+  return catalog.streets.map((street) => ({
+    params: { slug: street.corridor, street: street.slug },
+    props: { street },
+  }));
+}
+const { street } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const corridor = catalog.corridors.find((item) => item.slug === street.corridor);
+---
+<Base title={street.title} description={street.description}>
+  <div class="wrap">
+    <Crumbs items={[{ name: "Students", href: `${base}student/` }, { name: corridor?.name || "Corridor", href: `${base}student/${street.corridor}/` }, { name: street.name }]} />
+    <h1>{street.h1}</h1>
+    <p class="lede">{street.description} These are licensed addresses we published, not every unit on the block.</p>
+    <BuildingList items={street.cards} />
+  </div>
+</Base>

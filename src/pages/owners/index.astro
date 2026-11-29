@@ -1,0 +1,45 @@
+---
+import Base from "../../layouts/Base.astro";
+import Pager from "../../components/Pager.astro";
+import catalog from "../../data/generated/catalog.json";
+import meta from "../../data/generated/meta.json";
+import { pageCount, slicePage } from "../../lib/paging.js";
+import { formatNumber, rateNumber } from "../../lib/format.js";
+
+const page = 1;
+const pages = pageCount(catalog.owners.length);
+const items = slicePage(catalog.owners, page);
+const base = import.meta.env.BASE_URL;
+---
+<Base title="Who Owns Philadelphia Rental Buildings | Philly Rental Check" description="Owners of record for published Philadelphia rental buildings, grouped from OPA owner names and rental licenses. Not a rating.">
+  <div class="wrap">
+    <h1>Owners of record</h1>
+    <p class="lede">
+      These names are copied from the Office of Property Assessment when a parcel matched, otherwise from the owner field on the rental license.
+      A hub is created for owners with at least 4 published buildings or 40 licensed units. The legal owner is often an LLC, not the brand on the door.
+    </p>
+    <h2>Largest owners by licensed units</h2>
+    <ol class="rank">
+      {meta.rankings.largestOwners.map((item) => (
+        <li>
+          <a href={`${base}owner/${item.slug}/`}>
+            <strong>{item.name}</strong>
+            <em>{formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open · {rateNumber(item.violationsPerUnit)} per unit</em>
+          </a>
+        </li>
+      ))}
+    </ol>
+    <h2 class="section">All owner hubs</h2>
+    <ul class="cards">
+      {items.map((item) => (
+        <li>
+          <a href={`${base}owner/${item.slug}/`}>
+            <span class="card-title">{item.name}</span>
+            <span class="card-meta">{formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}owners/` : `${base}owners/page/${target}/`)} />
+  </div>
+</Base>

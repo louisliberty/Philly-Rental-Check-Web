@@ -1,0 +1,48 @@
+---
+import Base from "../layouts/Base.astro";
+import meta from "../data/generated/meta.json";
+import { formatDate, formatNumber } from "../lib/format.js";
+const base = import.meta.env.BASE_URL;
+---
+<Base title="About Philly Rental Check" description="Philly Rental Check is an independent static site that republishes Philadelphia rental licenses, OPA ownership, and L&I violations. It does not invent landlord ratings.">
+  <div class="wrap prose">
+    <h1>About Philly Rental Check</h1>
+    <p>
+      Philly Rental Check is a free, independent guide for people who are about to rent in Philadelphia.
+      It republishes public records so you can see a rental license, an owner name, and the City’s description of each violation before you sign.
+      It is not a City website, not a law firm, and not a review app with a secret score.
+    </p>
+    <p>This build read {formatNumber(meta.licensesRead)} active rental licenses on {formatDate(meta.fetchedAt)} and published {formatNumber(meta.buildingPages)} building pages (cap {formatNumber(meta.maxBuildingPages)}).</p>
+    <h2>Where the records come from</h2>
+    <p>The nightly job queries the City’s Carto SQL API at phl.carto.com. Tables in use:</p>
+    <ul>
+      {meta.tables.map((table) => (
+        <li><strong>{table.name}.</strong> {table.use}</li>
+      ))}
+    </ul>
+    <p>{meta.selectionNote}</p>
+    <h2>What we will not invent</h2>
+    <ul>
+      <li>No star rating unless a verified review file exists for that building.</li>
+      <li>No “best landlord” award. “Top” on the homepage means largest unit count. “Worst” means highest open violations per licensed unit, and the page says so.</li>
+      <li>No management portfolio that the license, contact, or OPA owner string does not support. PMC, OCF, POST-prefixed licensees, and Alterra are included only where those strings match.</li>
+      <li>No pages for owner-occupied single-family homes, and none for houses that do not have an active rental license.</li>
+    </ul>
+    <h2>Limits you should expect</h2>
+    <ul>
+      <li>OPA matched {formatNumber(meta.opaMatchedBuildings)} of {formatNumber(meta.buildingPages)} published buildings. The rest still show the owner name printed on the license.</li>
+      <li>Owner and company names are not fully deduplicated. “Smith LLC” and “Smith Holdings LLC” stay separate. A person who owns through many LLCs will not appear as one portfolio unless the same name is on the records.</li>
+      <li>ZIP codes stand in for neighborhoods. They cross real boundaries.</li>
+      <li>Violation titles are available on the current violations table. Older Hansen-era rows in <code>li_violations</code> are not copied here.</li>
+      <li>{formatNumber(meta.violationRows)} violation rows were attached after the lookback filter ({meta.lookbackStart}) and the open-case rule. Each building page keeps at most 40 lines and prints the total.</li>
+      <li>License unit counts can be one row per building or one row per unit. The build sums unit rows when every license is a single unit, and otherwise uses the largest unit count so a building license is not added on top of itself.</li>
+    </ul>
+    <h2>This build</h2>
+    <ul>
+      <li>{formatNumber(meta.companyPages)} company or licensee hubs, {formatNumber(meta.ownerPages)} owner hubs.</li>
+      <li>{formatNumber(meta.neighborhoodPages)} neighborhood pages, {formatNumber(meta.corridorPages)} student corridors, {formatNumber(meta.streetPages)} street pages.</li>
+      <li>Excluded as non-residential license groups: {formatNumber(meta.excludedNonResidential)}. Excluded as owner-occupied single-family: {formatNumber(meta.excludedOwnerOccupiedSf)}.</li>
+    </ul>
+    <p>Read <a href={`${base}how-we-verify/`}>how reviews are verified</a>, the <a href={`${base}content-policy/`}>content and takedown policy</a>, <a href={`${base}privacy/`}>privacy</a>, and <a href={`${base}terms/`}>terms</a>.</p>
+  </div>
+</Base>

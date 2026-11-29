@@ -1,0 +1,18 @@
+{
+  "name": "philly-rental-check",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "data": "node scripts/fetch-data.mjs",
+    "build": "astro build",
+    "build:site": "npm run data && npm run build && node scripts/verify-dist.mjs",
+    "test": "node --test scripts/test/*.test.mjs",
+    "preview": "astro preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "astro": "^5.16.0"
+  }
+}

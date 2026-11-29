@@ -1,0 +1,25 @@
+---
+import Base from "../../layouts/Base.astro";
+import meta from "../../data/generated/meta.json";
+import { formatNumber } from "../../lib/format.js";
+const base = import.meta.env.BASE_URL;
+---
+<Base title="Philadelphia Student Housing Records | Penn, Drexel, Temple" description="Off-campus housing records near Penn, Drexel, and Temple: active rental licenses, owners, and L&I violations for published buildings. Not a rating site.">
+  <div class="wrap">
+    <h1>Student housing corridors</h1>
+    <p class="lede">
+      These landing pages collect licensed rentals in the ZIP codes students search: University City for Penn and Drexel, and 19122, 19121, and 19133 for Temple.
+      They are not campus housing offices and they do not rank landlords.
+    </p>
+    <ul class="cards">
+      {meta.corridors.map((item) => (
+        <li>
+          <a href={`${base}student/${item.slug}/`}>
+            <span class="card-title">{item.name}</span>
+            <span class="card-meta">{formatNumber(item.buildings)} buildings · {formatNumber(item.open)} open violations · {item.streets.length} street pages</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>

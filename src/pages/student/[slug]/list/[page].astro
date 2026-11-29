@@ -1,0 +1,29 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import BuildingList from "../../../../components/BuildingList.astro";
+import Pager from "../../../../components/Pager.astro";
+import catalog from "../../../../data/generated/catalog.json";
+import { pageCount, slicePage } from "../../../../lib/paging.js";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const corridor of catalog.corridors) {
+    const pages = pageCount(corridor.cards.length);
+    for (let page = 2; page <= pages; page += 1) {
+      paths.push({ params: { slug: corridor.slug, page: String(page) }, props: { corridor, page, pages } });
+    }
+  }
+  return paths;
+}
+const { corridor, page, pages } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const items = slicePage(corridor.cards, page);
+---
+<Base title={`${corridor.h1} (page ${page}) | Philly Rental Check`} description={`Page ${page} of published licensed rentals for ${corridor.name}.`}>
+  <div class="wrap">
+    <h1>{corridor.h1} (page {page})</h1>
+    <p><a href={`${base}student/${corridor.slug}/`}>Back to {corridor.name}</a></p>
+    <BuildingList items={items} />
+    <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}student/${corridor.slug}/` : `${base}student/${corridor.slug}/list/${target}/`)} />
+  </div>
+</Base>

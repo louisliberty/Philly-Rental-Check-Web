@@ -1,0 +1,20 @@
+---
+const { items = [] } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+{items.length === 0 ? (
+  <p>No buildings are in this list.</p>
+) : (
+  <ul class="cards">
+    {items.map((item) => (
+      <li>
+        <a href={`${base}building/${item.slug}/`}>
+          <span class="card-title">{item.address}</span>
+          <span class="card-meta">
+            {item.neighborhood || "Philadelphia"}{item.zip ? ` · ${item.zip}` : ""} · {item.units} {item.units === 1 ? "unit" : "units"} · {item.open} open
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+)}

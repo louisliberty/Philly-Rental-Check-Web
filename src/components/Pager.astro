@@ -1,0 +1,10 @@
+---
+const { page, pages, hrefFor } = Astro.props;
+---
+{pages > 1 && (
+  <nav class="pager" aria-label="Pagination">
+    {page > 1 ? <a href={hrefFor(page - 1)}>Previous</a> : <span>Previous</span>}
+    <span>Page {page} of {pages}</span>
+    {page < pages ? <a href={hrefFor(page + 1)}>Next</a> : <span>Next</span>}
+  </nav>
+)}
