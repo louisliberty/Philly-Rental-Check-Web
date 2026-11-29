@@ -6,7 +6,7 @@ Philly Rental Check publishes City of Philadelphia rental licenses, OPA ownershi
 It does not invent ratings, scores, or reviews. Tenant reviews appear only after a person checks proof of tenancy and a JSON file is added to the site repository.
 The site is not affiliated with the City of Philadelphia.
 
-Data fetched: 2026-11-29T20:50:45.293Z
+Data fetched: 2026-11-29T21:14:55.807Z
 Building pages in this build: 15000 (cap 15000).
 
 ## Start here

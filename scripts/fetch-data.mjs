@@ -57,7 +57,21 @@ const config = resolveRuntimeConfig();
 const cacheDir = path.join(root, "data/cache");
 const outDir = path.join(root, "src/data/generated");
 const publicDir = path.join(root, "public");
-const cacheTag = `${config.maxBuildingPages}-y${config.violationLookbackYears}`;
+const MIN_PAGE_CAP = 2500;
+
+function capLadder(start) {
+  const caps = [];
+  let cap = Math.max(1, Math.floor(start));
+  while (cap >= MIN_PAGE_CAP) {
+    caps.push(cap);
+    const next = Math.floor(cap / 2);
+    if (next >= cap) break;
+    cap = next;
+  }
+  if (start >= MIN_PAGE_CAP && !caps.includes(MIN_PAGE_CAP)) caps.push(MIN_PAGE_CAP);
+  if (!caps.length) caps.push(Math.max(1, Math.floor(start)));
+  return caps;
+}
 
 function readCache(name) {
   if (process.env.DATA_REFRESH) return null;
@@ -591,45 +605,61 @@ async function main() {
     console.warn(`review address slug not found among licensed buildings: ${slug}`);
   }
 
-  const selected = selectBuildings(grouped.buildings, config.maxBuildingPages);
-  const parcelIds = [...new Set(selected.flatMap((building) => building.parcels))];
-  console.log(`selected ${selected.length} buildings, ${parcelIds.length} parcels`);
-
-  const opaRows = await fetchInChunks(
-    parcelIds,
-    `opa-${cacheTag}.json`,
-    (list) => `
-      SELECT parcel_number, location, owner_1, owner_2, category_code_description,
-             building_code_description, building_code_description_new,
-             year_built, zip_code, number_stories, total_livable_area, zoning, market_value
-      FROM opa_properties_public
-      WHERE parcel_number IN (${list})
-    `,
-    80,
-  );
-  const opaMatched = attachOpa(selected, opaRows);
-
-  const violationRowsRaw = await fetchInChunks(
-    parcelIds,
-    `violations-${cacheTag}.json`,
-    (list) => `
-      SELECT opa_account_num, violationnumber, violationcode, violationcodetitle,
-             violationstatus, casestatus, violationdate, violationresolutiondate,
-             casecreateddate, casecompleteddate, mostrecentinvestigation,
-             casenumber, caseprioritydesc, underappeal
-      FROM violations
-      WHERE opa_account_num IN (${list})
-        AND (
-          violationdate >= '${lookback}'
-          OR casecreateddate >= '${lookback}'
-          OR mostrecentinvestigation >= '${lookback}'
-          OR violationstatus = 'OPEN'
-          OR casestatus IN ('IN VIOLATION', 'IN VIOLATION - COURT', 'UNDER INVESTIGATION')
-        )
-    `,
-    40,
-  );
-  const { violationRows, categoryCounts } = attachViolations(selected, violationRowsRaw, lookback);
+  const caps = capLadder(config.maxBuildingPages);
+  let selected;
+  let opaMatched;
+  let violationRows;
+  let categoryCounts;
+  let pageCapUsed = config.maxBuildingPages;
+  for (let index = 0; index < caps.length; index += 1) {
+    const cap = caps[index];
+    try {
+      selected = selectBuildings(grouped.buildings, cap);
+      const parcelIds = [...new Set(selected.flatMap((building) => building.parcels))];
+      console.log(`selected ${selected.length} buildings, ${parcelIds.length} parcels, cap ${cap}`);
+      const tag = `${cap}-y${config.violationLookbackYears}`;
+      const opaRows = await fetchInChunks(
+        parcelIds,
+        `opa-${tag}.json`,
+        (list) => `
+          SELECT parcel_number, location, owner_1, owner_2, category_code_description,
+                 building_code_description, building_code_description_new,
+                 year_built, zip_code, number_stories, total_livable_area, zoning, market_value
+          FROM opa_properties_public
+          WHERE parcel_number IN (${list})
+        `,
+        80,
+      );
+      opaMatched = attachOpa(selected, opaRows);
+      const violationRowsRaw = await fetchInChunks(
+        parcelIds,
+        `violations-${tag}.json`,
+        (list) => `
+          SELECT opa_account_num, violationnumber, violationcode, violationcodetitle,
+                 violationstatus, casestatus, violationdate, violationresolutiondate,
+                 casecreateddate, casecompleteddate, mostrecentinvestigation,
+                 casenumber, caseprioritydesc, underappeal
+          FROM violations
+          WHERE opa_account_num IN (${list})
+            AND (
+              violationdate >= '${lookback}'
+              OR casecreateddate >= '${lookback}'
+              OR mostrecentinvestigation >= '${lookback}'
+              OR violationstatus = 'OPEN'
+              OR casestatus IN ('IN VIOLATION', 'IN VIOLATION - COURT', 'UNDER INVESTIGATION')
+            )
+        `,
+        40,
+      );
+      ({ violationRows, categoryCounts } = attachViolations(selected, violationRowsRaw, lookback));
+      pageCapUsed = cap;
+      break;
+    } catch (error) {
+      console.warn(`City parcel query failed at page cap ${cap}: ${error.message}`);
+      if (index === caps.length - 1) throw error;
+      console.warn(`Falling back to a smaller page cap (${caps[index + 1]}).`);
+    }
+  }
 
   const companiesIn = new Map();
   const ownersIn = new Map();
@@ -861,7 +891,9 @@ async function main() {
     lookbackStart: lookback,
     siteUrl: config.siteUrl,
     base: config.base,
-    maxBuildingPages: config.maxBuildingPages,
+    maxBuildingPages: pageCapUsed,
+    requestedPageCap: config.maxBuildingPages,
+    capReduced: pageCapUsed !== config.maxBuildingPages,
     licensesRead: licenses.length,
     addressGroups: grouped.grouped,
     excludedNonResidential: grouped.excludedNonResidential,
@@ -879,7 +911,9 @@ async function main() {
     categoryCounts,
     brands,
     rankings,
-    selectionNote: SELECTION_NOTE,
+    selectionNote: pageCapUsed === config.maxBuildingPages
+      ? SELECTION_NOTE
+      : `${SELECTION_NOTE} This build used a page cap of ${pageCapUsed} because City queries failed at the configured cap of ${config.maxBuildingPages}.`,
     neighborhoods: neighborhoods.map(({ cards, ...item }) => item),
     corridors: corridors.map(({ cards, ...item }) => item),
     listPageSize: config.listPageSize,

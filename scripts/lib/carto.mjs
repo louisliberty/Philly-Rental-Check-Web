@@ -14,6 +14,7 @@ export async function carto(sql, { attempts = 5 } = {}) {
           "User-Agent": USER_AGENT,
         },
         body: new URLSearchParams({ q: sql }),
+        signal: AbortSignal.timeout(90_000),
       });
       const text = await response.text();
       let data;
@@ -31,7 +32,8 @@ export async function carto(sql, { attempts = 5 } = {}) {
       return data.rows || [];
     } catch (error) {
       lastError = error;
-      const limited = error.status === 429;
+      if (attempt === attempts) break;
+      const limited = error.status === 429 || error.name === "TimeoutError";
       const wait = (limited ? 2000 : 500) * 2 ** (attempt - 1);
       console.warn(`Carto attempt ${attempt} failed: ${error.message}. Retrying in ${wait}ms`);
       await new Promise((resolve) => setTimeout(resolve, wait));

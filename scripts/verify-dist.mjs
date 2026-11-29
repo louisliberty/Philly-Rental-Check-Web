@@ -13,7 +13,7 @@ function read(rel) {
   return fs.readFileSync(file, "utf8");
 }
 
-const home = read("index.html");
+const home = read("index.html").replaceAll("&amp;", "&").replaceAll("&#38;", "&");
 const checks = [
   ["home title", home.includes("Philadelphia Landlord & Apartment Reviews | Check Violations & Ratings")],
   ["home h1", home.includes("Check Your Philly Landlord & Building Before You Sign a Lease")],

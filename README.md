@@ -71,6 +71,8 @@ GitHub Pages artifacts must stay under 1 GB. Publishing every active rental addr
 
 `maxBuildingPages` in `site.config.mjs` defaults to **15000**. Override it with `MAX_BUILDING_PAGES`.
 
+City queries are paginated, retried, and limited to 90 seconds each. If the parcel queries for OPA or violations still fail, the fetch retries at half the page cap, then half again, down to 2,500 buildings, and records that reduction in the build.
+
 Within the cap, the build keeps addresses in this order:
 
 1. Addresses listed in `data/include-addresses.txt`, and any building that already has an approved review.

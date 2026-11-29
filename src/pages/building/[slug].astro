@@ -12,10 +12,10 @@ import { buildingGraph } from "../../../scripts/lib/schema.mjs";
 import { buildingDescription, formatDate, formatNumber } from "../../lib/format.js";
 import { resolveRuntimeConfig } from "../../../site.config.mjs";
 
-const reviewsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/reviews");
-const groupedReviews = reviewsBySlug(loadReviews(reviewsDir));
-
 export function getStaticPaths() {
+  // Astro calls this outside the page frontmatter, so reviews are loaded here.
+  const reviewsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/reviews");
+  const groupedReviews = reviewsBySlug(loadReviews(reviewsDir));
   return buildings.map((building) => ({
     params: { slug: building.slug },
     props: { building, reviews: groupedReviews.get(building.slug) || [] },

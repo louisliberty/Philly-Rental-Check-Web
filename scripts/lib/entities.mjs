@@ -82,11 +82,11 @@ export function smartCase(raw) {
       const letters = word.replace(/[^A-Za-z0-9]/g, "");
       if (!letters) return word;
       if (SMALL_WORDS.has(letters) && index > 0) return letters.toLowerCase();
+      const ordinal = /^(\d+)(ST|ND|RD|TH)$/i.exec(letters);
+      if (ordinal && letters === word) return `${ordinal[1]}${ordinal[2].toLowerCase()}`;
       if (word === word.toUpperCase() && letters.length <= 4 && /^[A-Z0-9&.]+$/.test(word.replace(/[.,]$/, ""))) {
         return word.replace(/[.,]$/, "");
       }
-      const ordinal = /^(\d+)(ST|ND|RD|TH)$/i.exec(letters);
-      if (ordinal && letters === word) return `${ordinal[1]}${ordinal[2].toLowerCase()}`;
       const lower = word.toLowerCase();
       return lower.charAt(0).toUpperCase() + lower.slice(1);
     })
