@@ -12,13 +12,16 @@ const {
   includeSearch = false,
   robots = "index,follow",
   reviewDockHref = "",
+  headerReviewHref = "",
 } = Astro.props;
+const rateHref = headerReviewHref || runtime.reviewFormUrl;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL("og-image.png", `${runtime.siteUrl}/`);
 const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
 const base = import.meta.env.BASE_URL;
 ---
 <!doctype html>
-<html lang="en" data-base={base}>
+<html lang="en" data-base={base} data-review-form={runtime.reviewFormUrl}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -30,7 +33,11 @@ const base = import.meta.env.BASE_URL;
     <meta property="og:url" content={canonical} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Philly Rental Check" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <meta name="robots" content={robots} />
     <meta name="theme-color" content="#0f3d4c" />
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
@@ -47,15 +54,21 @@ const base = import.meta.env.BASE_URL;
             <small>City records before you sign</small>
           </span>
         </a>
-        <nav aria-label="Primary">
-          <a href={`${base}neighborhood/`}>Neighborhoods</a>
-          <a href={`${base}companies/`}>Managers</a>
-          <a href={`${base}owners/`}>Owners</a>
-          <a href={`${base}violations/`}>Violations</a>
-          <a href={`${base}student/`}>Students</a>
-          <a href={`${base}about/`}>About</a>
-        </nav>
-        <a class="rate-link" href={runtime.reviewFormUrl} rel="noopener noreferrer">Rate your building</a>
+        <div class="nav-wrap">
+          <input id="nav-toggle" class="nav-toggle" type="checkbox" aria-controls="site-nav" aria-expanded="false" aria-label="Menu" />
+          <label class="nav-button" for="nav-toggle" id="nav-button" role="button" aria-controls="site-nav" aria-expanded="false">Menu</label>
+          <nav id="site-nav" aria-label="Primary">
+            <a href={`${base}neighborhood/`}>Neighborhoods</a>
+            <a href={`${base}landlords/`}>Landlords &amp; companies</a>
+            <a href={`${base}violations/`}>Violations</a>
+            <a href={`${base}student/`}>Students</a>
+            <a href={`${base}about/`}>About</a>
+          </nav>
+        </div>
+        <span class="rate-block">
+          <a class="rate-link" href={rateHref} rel="noopener noreferrer">Rate your building</a>
+          <span class="review-note">Review your place → unlock every Philly review.</span>
+        </span>
       </div>
     </header>
     <main id="content">
@@ -84,8 +97,18 @@ const base = import.meta.env.BASE_URL;
     {reviewDockHref && (
       <div class="review-dock">
         <a class="button review-cta" href={reviewDockHref} rel="noopener noreferrer">Lived here? Review this building</a>
+        <span class="review-note">Review your place → unlock every Philly review.</span>
       </div>
     )}
-    {includeSearch && <script src={`${base}search.js`} defer></script>}
+    <script is:inline>
+      const navToggle = document.getElementById("nav-toggle");
+      const navButton = document.getElementById("nav-button");
+      navToggle?.addEventListener("change", () => {
+        const open = navToggle.checked ? "true" : "false";
+        navToggle.setAttribute("aria-expanded", open);
+        navButton?.setAttribute("aria-expanded", open);
+      });
+    </script>
+    {includeSearch && <script type="module" src={`${base}search.js`}></script>}
   </body>
 </html>

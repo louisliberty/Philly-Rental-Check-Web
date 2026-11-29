@@ -51,6 +51,9 @@ import {
 import { dateOnly, lookbackStart } from "./lib/dates.mjs";
 import { loadReviews } from "./lib/reviews.mjs";
 import { SELECTION_NOTE, selectBuildings, studentFlag } from "./lib/select.mjs";
+import { completeOrgName, isOrganization, presentOrganization } from "./lib/names.mjs";
+import { normalizeSearch, shardFor } from "../public/search-normalize.js";
+import aliases from "../data/entity-aliases.json" with { type: "json" };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = resolveRuntimeConfig();
@@ -178,6 +181,39 @@ async function fetchOpenCounts() {
   return counts;
 }
 
+function condoFromLicenses(group) {
+  const people = group.filter((license) => String(license.legalentitytype || "").toLowerCase() === "individual");
+  const names = new Set(people.map((license) => String(license.legalname || "").trim()).filter(Boolean));
+  return people.length >= 5 && names.size >= 5 && people.length >= group.length * 0.5;
+}
+
+function applyNamePolicy(building) {
+  const candidates = [building.opa?.owner_1, building.ownerRaw, ...(building.licenseItems || []).map((license) => license.legalName)];
+  const owner = presentOrganization(completeOrgName(candidates), aliases);
+  building.owner = owner?.name || "";
+  building.ownerRecord = owner;
+  building.owner2 = isOrganization(building.owner2) ? presentOrganization(building.owner2, aliases)?.name || "" : "";
+  if (building.condoIndividuals) building.licensee = null;
+  else if (building.licensee) {
+    const licensee = presentOrganization(building.licensee.name || building.licensee, aliases);
+    building.licensee = licensee;
+  }
+  if (building.manager && !building.manager.brand) {
+    const manager = presentOrganization(building.manager.name, aliases);
+    building.manager = manager ? { ...building.manager, name: manager.name, slug: manager.slug, key: manager.key, naturalSlug: manager.naturalSlug } : null;
+  }
+  for (const license of building.licenseItems || []) {
+    if (!isOrganization(license.legalName)) license.legalName = "";
+  }
+  const category = [building.opa?.category_code_description, building.opa?.building_code_description_new, building.opa?.building_code_description]
+    .filter(Boolean)
+    .sort((a, b) => Number(/CONDO|5\+|APARTMENT|MULTI/i.test(b)) - Number(/CONDO|5\+|APARTMENT|MULTI/i.test(a)))[0] || "";
+  building.displayCategory = category;
+  const stories = Number(building.opa?.number_stories);
+  const tall = /5\+|STOR|STY/i.test(category);
+  building.showStories = Boolean(stories) && !(stories <= 1 && tall);
+}
+
 function groupLicenses(licenses, openCounts, allowlist) {
   const groups = new Map();
   let skippedAddress = 0;
@@ -245,6 +281,8 @@ function groupLicenses(licenses, openCounts, allowlist) {
       force: allowlist.has(addressKey),
       ownerRaw: mostCommon(group.map((license) => String(license.opa_owner || "").trim())),
       ownerOccupied: group.length > 0 && group.every((license) => license.owneroccupied === "Yes"),
+      condoIndividuals: condoFromLicenses(group),
+      individualOwners: new Set(group.filter((license) => String(license.legalentitytype || "").toLowerCase() === "individual").map((license) => String(license.legalname || "").trim()).filter(Boolean)).size,
       licenseCount: group.length,
       licenseItems: sorted.slice(0, 8).map((license) => ({
         num: String(license.licensenum || ""),
@@ -376,6 +414,7 @@ function attachViolations(buildings, rows, lookback) {
     building.vOther = totals.other;
     building.vByCat = byCat;
     building.violationTotal = all.length;
+    building.latestViolation = all.map((item) => item.date).filter(Boolean).sort().at(-1) || "";
     building.violations = trimViolations(all, config.maxViolationsPerBuilding);
   }
   return { violationRows, categoryCounts };
@@ -423,9 +462,11 @@ function finalizeEntities(map, kind) {
     entity.cards.sort((a, b) => b.open - a.open || b.units - a.units || a.address.localeCompare(b.address));
     list.push(entity);
   }
+  const reserved = new Set(aliases.map((alias) => alias.slug));
   const used = new Set(kind === "company" ? BRANDS.map((brand) => brand.slug) : []);
+  for (const slug of reserved) used.add(slug);
   for (const entity of list) {
-    if (entity.role === "brand") {
+    if (entity.role === "brand" || reserved.has(entity.slug)) {
       used.add(entity.slug);
       continue;
     }
@@ -661,8 +702,16 @@ async function main() {
     }
   }
 
+  for (const building of selected) applyNamePolicy(building);
+
   const companiesIn = new Map();
   const ownersIn = new Map();
+  const redirects = [];
+  function noteRedirect(kind, record) {
+    if (record?.naturalSlug && record.naturalSlug !== record.slug) {
+      redirects.push({ kind, slug: record.naturalSlug, target: record.slug });
+    }
+  }
   for (const building of selected) {
     const card = cardOf(building);
     if (building.manager && (building.manager.brand || building.manager.key !== building.ownerRecord?.key)) {
@@ -675,12 +724,13 @@ async function main() {
         note: building.manager.note || "",
       }, card, building);
     }
+    const licenseeAliased = Boolean(building.licensee?.aliased);
     if (
       building.licensee &&
       building.licensee.key !== building.ownerRecord?.key &&
       building.licensee.key !== building.manager?.key
     ) {
-      accumulate(companiesIn, `lic:${building.licensee.key}`, {
+      accumulate(companiesIn, licenseeAliased ? building.licensee.key : `lic:${building.licensee.key}`, {
         slug: building.licensee.slug,
         name: building.licensee.name,
         role: "licensee",
@@ -688,7 +738,20 @@ async function main() {
         note: "The license legal name is often an LLC that owns the building. It is not automatically a third-party manager.",
       }, card, building);
     }
-    if (building.ownerRecord) {
+    noteRedirect("company", building.manager);
+    noteRedirect("company", building.licensee);
+    const ownerAliased = Boolean(building.ownerRecord?.aliased);
+    if (ownerAliased) {
+      noteRedirect("company", building.ownerRecord);
+      accumulate(companiesIn, building.ownerRecord.key, {
+        slug: building.ownerRecord.slug,
+        name: building.ownerRecord.name,
+        role: "owner",
+        source: "Grouped from city owner and license records that name this organization.",
+        note: "Variant spellings and truncated city names for this organization are listed together.",
+      }, card, building);
+    } else if (building.ownerRecord) {
+      noteRedirect("owner", building.ownerRecord);
       accumulate(ownersIn, building.ownerRecord.key, {
         slug: building.ownerRecord.slug,
         name: building.ownerRecord.name,
@@ -714,8 +777,14 @@ async function main() {
     const managerEntity = building.manager
       ? companyByKey.get(building.manager.brand ? building.manager.slug : building.manager.key)
       : null;
-    const licenseeEntity = building.licensee ? companyByKey.get(`lic:${building.licensee.key}`) : null;
-    const ownerEntity = building.ownerRecord ? ownerByKey.get(building.ownerRecord.key) : null;
+    const licenseeAliased = Boolean(building.licensee?.aliased);
+    const licenseeEntity = building.licensee
+      ? companyByKey.get(licenseeAliased ? building.licensee.key : `lic:${building.licensee.key}`)
+      : null;
+    const ownerEntity = building.ownerRecord
+      ? ownerByKey.get(building.ownerRecord.key) || companyByKey.get(building.ownerRecord.key)
+      : null;
+    const ownerSection = building.ownerRecord && companyByKey.has(building.ownerRecord.key) && !ownerByKey.has(building.ownerRecord.key) ? "company" : "owner";
     const opa = building.opa;
     return {
       slug: building.slug,
@@ -727,17 +796,22 @@ async function main() {
       owner2: building.owner2,
       ownerCount: building.ownerCount || (building.owner ? 1 : 0),
       ownerSlug: ownerEntity?.slug || "",
+      ownerSection,
       manager: building.manager?.name || "",
       managerSlug: managerEntity?.slug || "",
       managerSource: building.manager?.source || "",
-      licensee: building.licensee?.name || building.licenseItems[0]?.legalName || "",
+      licensee: building.condoIndividuals ? "" : building.licensee?.name || "",
       licenseeSlug: licenseeEntity?.slug || "",
       buildingName: building.buildingName,
       units: building.units,
-      opaCategory: opa?.category_code_description || "",
-      buildingType: opa?.building_code_description_new || opa?.building_code_description || "",
+      condoIndividuals: Boolean(building.condoIndividuals),
+      individualOwners: building.individualOwners || 0,
+      opaCategory: building.displayCategory || opa?.category_code_description || "",
+      buildingType: "",
       yearBuilt: cleanYear(opa?.year_built),
-      stories: opa?.number_stories ?? "",
+      stories: building.showStories ? opa?.number_stories ?? "" : "",
+      showStories: Boolean(building.showStories),
+      latestViolation: building.latestViolation || "",
       zoning: opa?.zoning || "",
       livableArea: opa?.total_livable_area ?? "",
       marketValue: opa?.market_value ?? "",
@@ -933,19 +1007,32 @@ async function main() {
     ],
   };
 
-  const search = [];
-  for (const building of published) {
-    const hay = [building.address, building.buildingName, building.zip, building.neighborhood, building.owner, building.manager, building.licensee, "philadelphia"]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    search.push(["b", `building/${building.slug}/`, building.address, `${building.neighborhood || "Philadelphia"} · ${building.zip}`, hay]);
+  const shards = {};
+  function addSearch(type, slug, display) {
+    const norm = normalizeSearch(display);
+    if (!norm || !slug) return;
+    const key = shardFor(norm);
+    if (!shards[key]) shards[key] = [];
+    shards[key].push([type, slug, display]);
   }
-  for (const company of companies) {
-    search.push(["c", `company/${company.slug}/`, company.name, `Licensee or manager · ${company.buildings} buildings`, `${company.name} philadelphia property management landlord`.toLowerCase()]);
+  for (const building of published) addSearch("b", building.slug, building.address);
+  for (const company of companies) if (isOrganization(company.name) || company.role === "brand") addSearch("c", company.slug, company.name);
+  for (const owner of owners) if (isOrganization(owner.name)) addSearch("o", owner.slug, owner.name);
+  const searchDir = path.join(publicDir, "search");
+  fs.rmSync(searchDir, { recursive: true, force: true });
+  fs.mkdirSync(searchDir, { recursive: true });
+  for (const [key, rows] of Object.entries(shards)) {
+    fs.writeFileSync(path.join(searchDir, `${key}.json`), JSON.stringify(rows));
   }
-  for (const owner of owners) {
-    search.push(["o", `owner/${owner.slug}/`, owner.name, `Owner of record · ${owner.buildings} buildings`, `${owner.name} philadelphia owner landlord`.toLowerCase()]);
+  fs.rmSync(path.join(publicDir, "search-index.json"), { force: true });
+  const liveSlugs = new Set([...companies, ...owners].map((entity) => `${entity.kind}:${entity.slug}`));
+  const redirectPages = [];
+  const seenRedirect = new Set();
+  for (const redirect of redirects) {
+    const id = `${redirect.kind}:${redirect.slug}`;
+    if (seenRedirect.has(id) || liveSlugs.has(id) || redirect.slug === redirect.target) continue;
+    seenRedirect.add(id);
+    redirectPages.push(redirect);
   }
 
   const routes = [
@@ -957,6 +1044,7 @@ async function main() {
     "privacy/",
     "terms/",
     "violations/",
+    "landlords/",
     "companies/",
     "owners/",
     "neighborhood/",
@@ -980,9 +1068,8 @@ async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   fs.mkdirSync(publicDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, "buildings.json"), JSON.stringify(published));
-  fs.writeFileSync(path.join(outDir, "catalog.json"), JSON.stringify({ companies, owners, neighborhoods, corridors, streets }));
+  fs.writeFileSync(path.join(outDir, "catalog.json"), JSON.stringify({ companies, owners, neighborhoods, corridors, streets, redirects: redirectPages }));
   fs.writeFileSync(path.join(outDir, "meta.json"), JSON.stringify(meta));
-  fs.writeFileSync(path.join(publicDir, "search-index.json"), JSON.stringify(search));
   writeSitemaps(routes, fetchedAt.slice(0, 10));
   writeRobotsAndLlms(meta);
 

@@ -20,7 +20,7 @@ export const siteConfig = {
    * External form (Tally or similar) that asks for proof of tenancy.
    * Replace the placeholder before asking tenants to review.
    */
-  reviewFormUrl: "https://tally.so/r/PLACEHOLDER",
+  reviewFormUrl: "https://tally.so/r/0VOzg9",
   contactEmail: "thelouisliberty@gmail.com",
   /**
    * How many building pages to publish. ~94k active rental addresses do not

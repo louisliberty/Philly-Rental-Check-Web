@@ -17,7 +17,9 @@ The nightly job is `.github/workflows/pages.yml`. It runs on every push to `main
 
 ## Custom domain
 
-1. Set `customDomain` in `site.config.mjs` to the bare hostname (`phillyrentalcheck.com`), or set the Actions variable `CUSTOM_DOMAIN` to that hostname.
+`CNAME.example` is a placeholder and is not used by GitHub Pages. Canonical URLs, the sitemap, and `robots.txt` all use `SITE_URL` from `site.config.mjs` (or the `SITE_URL` environment variable).
+
+1. Set `customDomain` in `site.config.mjs` to the bare hostname (`phillyrentalcheck.com`), or set the Actions variable `CUSTOM_DOMAIN` to that hostname. Copy `CNAME.example` to `CNAME` only if you are not letting the build write it.
 2. Leave `BASE_PATH` unset so the build uses `/`.
 3. The build writes a `CNAME` file into the Pages artifact.
 4. In **Settings → Pages → Custom domain**, enter the same hostname and follow GitHub’s DNS instructions (an `A`/`AAAA` record or a `www` `CNAME` to `louisliberty.github.io`).

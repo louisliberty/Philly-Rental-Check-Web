@@ -14,18 +14,16 @@ const base = import.meta.env.BASE_URL;
     </p>
     <p>This build read {formatNumber(meta.licensesRead)} active rental licenses on {formatDate(meta.fetchedAt)} and published {formatNumber(meta.buildingPages)} building pages (cap {formatNumber(meta.maxBuildingPages)}).</p>
     <h2>Where the records come from</h2>
-    <p>The nightly job queries the City’s Carto SQL API at phl.carto.com. Tables in use:</p>
-    <ul>
-      {meta.tables.map((table) => (
-        <li><strong>{table.name}.</strong> {table.use}</li>
-      ))}
-    </ul>
-    <p>{meta.selectionNote}</p>
+    <p>
+      The records come from the City of Philadelphia: active rental licenses, property ownership, and code violations.
+      This edition includes {formatNumber(meta.buildingPages)} building pages out of {formatNumber(meta.residentialBuildings)} licensed rental addresses, chosen so the site stays fast.
+      Closed violations from before November 2022 are left off. Open violations stay, whatever the date.
+    </p>
     <h2>What we will not invent</h2>
     <ul>
-      <li>No star rating unless a verified review file exists for that building.</li>
-      <li>No “best landlord” award. “Top” on the homepage means largest unit count. “Worst” means highest open violations per licensed unit, and the page says so.</li>
-      <li>No management portfolio that the license, contact, or OPA owner string does not support. PMC, OCF, POST-prefixed licensees, and Alterra are included only where those strings match.</li>
+      <li>No star rating unless a verified tenant review is published for that building.</li>
+      <li>Portfolio size is a count of licensed units. Open violations per unit are a count from city inspection records.</li>
+      <li>A company appears only when the license, the license contact, or the city owner record names it.</li>
       <li>No pages for owner-occupied single-family homes, and none for houses that do not have an active rental license.</li>
     </ul>
     <h2>Limits you should expect</h2>
@@ -33,7 +31,7 @@ const base = import.meta.env.BASE_URL;
       <li>OPA matched {formatNumber(meta.opaMatchedBuildings)} of {formatNumber(meta.buildingPages)} published buildings. The rest still show the owner name printed on the license.</li>
       <li>Owner and company names are not fully deduplicated. “Smith LLC” and “Smith Holdings LLC” stay separate. A person who owns through many LLCs will not appear as one portfolio unless the same name is on the records.</li>
       <li>ZIP codes stand in for neighborhoods. They cross real boundaries.</li>
-      <li>Violation titles are available on the current violations table. Older Hansen-era rows in <code>li_violations</code> are not copied here.</li>
+      <li>Closed violations from before November 2022 are not shown. Open violations are kept regardless of age.</li>
       <li>{formatNumber(meta.violationRows)} violation rows were attached after the lookback filter ({meta.lookbackStart}) and the open-case rule. Each building page keeps at most 40 lines and prints the total.</li>
       <li>License unit counts can be one row per building or one row per unit. The build sums unit rows when every license is a single unit, and otherwise uses the largest unit count so a building license is not added on top of itself.</li>
     </ul>

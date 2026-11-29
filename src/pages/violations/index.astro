@@ -9,14 +9,13 @@ const rows = Object.entries(meta.categoryCounts);
   <div class="wrap prose">
     <h1>Philly L&amp;I code violations and rental licenses</h1>
     <p>
-      A Philadelphia rental license lookup on this site starts from active rows in the City’s <code>business_licenses</code> table where <code>licensetype</code> is Rental.
-      Ownership and building type come from <code>opa_properties_public</code>, joined on the license’s OPA account number.
-      Violations come from the current <code>violations</code> table, which includes the code, the title, the violation status, the case status, and dates.
+      A rental license lookup on this site starts from active rental licenses published by the City of Philadelphia.
+      The owner and building type come from the city’s property assessment records.
+      Each violation line uses the city’s own description of the problem, plus whether it is still open.
     </p>
     <p>
-      The title is what tells you the substance of the case. <code>PM15-602.2</code> is stored as “MECHANICAL &amp; ELECTRICAL- HEATING RESIDENTIAL” and is grouped under Heat &amp; Hot Water.
-      <code>PM15-309.1</code> is “PEST ELIMINATION INFESTATION.” <code>F-906.2</code> is “FIRE EXTINGUISHERS.”
-      The page shows that title. It does not replace it with a score.
+      Heating problems are grouped under Heat and Hot Water. Pest problems are grouped under Pests. Fire-code items are grouped under Fire Safety.
+      The page does not turn those records into a score.
     </p>
     <h2>Open, closed, and other</h2>
     <p>
@@ -46,7 +45,7 @@ const rows = Object.entries(meta.categoryCounts);
     <h2>What is left out</h2>
     <ul>
       <li>Closed violations dated before {meta.lookbackStart}, unless the case is still open.</li>
-      <li>The older <code>li_violations</code> extract. Current titles live on <code>violations</code>.</li>
+      <li>Closed violations from before November 2022.</li>
       <li>Buildings past the page cap, pure hotel licenses, pure assisted-living licenses, and owner-occupied single-family homes.</li>
       <li>Any address with no active rental license.</li>
     </ul>

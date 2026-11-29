@@ -4,6 +4,7 @@ dist/
 src/data/generated/
 data/cache/
 public/search-index.json
+public/search/
 public/sitemap*.xml
 public/CNAME
 *.log

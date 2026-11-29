@@ -4,12 +4,14 @@ import { fileURLToPath } from "node:url";
 import Base from "../../layouts/Base.astro";
 import Crumbs from "../../components/Crumbs.astro";
 import BuildingList from "../../components/BuildingList.astro";
+import ViolationItem from "../../components/ViolationItem.astro";
 import buildings from "../../data/generated/buildings.json";
 import meta from "../../data/generated/meta.json";
 import { CATEGORIES } from "../../../scripts/lib/categorize.mjs";
 import { loadReviews, reviewsBySlug, summarizeReviews, RATING_LABELS } from "../../../scripts/lib/reviews.mjs";
 import { buildingGraph } from "../../../scripts/lib/schema.mjs";
 import { buildingDescription, formatDate, formatNumber, reviewFormHref } from "../../lib/format.js";
+import { categoryPhrase, displayViolationTitle, statusLabel, statusTone } from "../../lib/labels.js";
 import { resolveRuntimeConfig } from "../../../site.config.mjs";
 
 export function getStaticPaths() {
@@ -50,9 +52,13 @@ const buildingReviewHref = reviewFormHref(runtime.reviewFormUrl, {
   address: building.zip ? `${building.address}, Philadelphia, PA ${building.zip}` : `${building.address}, Philadelphia, PA`,
   slug: building.slug,
 });
-const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
+const topCategories = Object.entries(building.vByCat || {})
+  .filter(([, counts]) => counts.open > 0)
+  .sort((a, b) => b[1].open - a[1].open)
+  .slice(0, 3);
+const licenseLabel = building.licenses[0]?.status || "Not listed";
 ---
-<Base title={title} description={buildingDescription(building)} jsonLd={jsonLd} reviewDockHref={buildingReviewHref}>
+<Base title={title} description={buildingDescription(building)} jsonLd={jsonLd} reviewDockHref={buildingReviewHref} headerReviewHref={buildingReviewHref}>
   <div class="wrap">
     <Crumbs items={crumbs} />
     <div class="address-head">
@@ -61,8 +67,21 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
         <h1>{building.address}</h1>
         {building.buildingName && <p class="lede">Building name on the license: {building.buildingName}</p>}
       </div>
-      <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
+      <span>
+        <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
+        <span class="review-note">Review your place → unlock every Philly review.</span>
+      </span>
     </div>
+    <section class="panel summary-box" aria-label="Building summary">
+      <p><strong>{building.vOpen} open {building.vOpen === 1 ? "violation" : "violations"}</strong>
+        {topCategories.length ? ` · ${topCategories.map(([name, counts]) => `${counts.open} ${categoryPhrase(name)}`).join(" · ")}` : ""}
+      </p>
+      <p class="card-meta">
+        {building.latestViolation ? `Most recent violation ${formatDate(building.latestViolation)}. ` : ""}
+        License {licenseLabel}. {reviews.length} verified {reviews.length === 1 ? "review" : "reviews"}.
+        <a href="#reviews">Jump to reviews</a>
+      </p>
+    </section>
     <div class="pills">
       <span class="pill">{building.units} licensed {building.units === 1 ? "unit" : "units"}</span>
       <span class:list={["pill", building.vOpen > 0 ? "open" : "closed"]}>{building.vOpen} open violation{building.vOpen === 1 ? "" : "s"}</span>
@@ -73,17 +92,20 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
       <h2>Landlord, license, and building</h2>
       <dl class="facts">
         <div>
-          <dt>OPA owner</dt>
+          <dt>Property owner (city records)</dt>
           <dd>
-            {building.ownerSlug ? <a href={`${base}owner/${building.ownerSlug}/`}>{building.owner}</a> : building.owner || "Not matched"}
+            {building.condoIndividuals ? (
+              <>Condo building: units are licensed by individual owners. {building.individualOwners || building.licenseCount} units licensed by {building.individualOwners || building.licenseCount} individual owners.</>
+            ) : building.ownerSlug ? (
+              <a href={`${base}${building.ownerSection || "owner"}/${building.ownerSlug}/`}>{building.owner}</a>
+            ) : building.owner ? building.owner : "A private owner is on the city record. The personal name is not shown here."}
             {building.owner2 ? <><br />Also on the parcel: {building.owner2}</> : null}
-            {building.ownerCount > 1 ? <><br />OPA lists {building.ownerCount} owner names across parcels tied to this address. The linked name is the primary parcel.</> : null}
           </dd>
         </div>
         <div>
           <dt>Licensee</dt>
           <dd>
-            {building.licenseeSlug ? <a href={`${base}company/${building.licenseeSlug}/`}>{building.licensee}</a> : building.licensee || "Not listed"}
+            {building.condoIndividuals ? "Individual unit owners. Names are not listed." : building.licenseeSlug ? <a href={`${base}company/${building.licenseeSlug}/`}>{building.licensee}</a> : building.licensee || "Not listed"}
           </dd>
         </div>
         <div>
@@ -94,7 +116,7 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
                 {building.managerSlug ? <a href={`${base}company/${building.managerSlug}/`}>{building.manager}</a> : building.manager}
                 {building.managerSource ? <><br /><span class="card-meta">{building.managerSource}</span></> : null}
               </>
-            ) : "No company manager was named on the license fields we read."}
+            ) : "No company manager is named on the license."}
           </dd>
         </div>
         <div>
@@ -102,35 +124,35 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
           <dd>{building.units || "Not listed"}</dd>
         </div>
         <div>
-          <dt>OPA building category</dt>
-          <dd>{building.opaCategory || "Not matched"}{building.buildingType ? ` · ${building.buildingType}` : ""}</dd>
+          <dt>Building type</dt>
+          <dd>{building.opaCategory || "Not matched"}</dd>
         </div>
         <div>
           <dt>Year built / stories / zoning</dt>
           <dd>
             {building.yearBuilt || "Year not listed"}
-            {building.stories !== "" && building.stories != null ? ` · ${building.stories} stories` : ""}
+            {building.showStories && building.stories !== "" && building.stories != null ? ` · ${building.stories} stories` : ""}
             {building.zoning ? ` · zoning ${building.zoning}` : ""}
           </dd>
         </div>
         <div>
-          <dt>OPA market value</dt>
+          <dt>City-assessed value</dt>
           <dd>{building.marketValue ? `$${formatNumber(building.marketValue)} on the primary parcel` : "Not matched"}</dd>
-        </div>
-        <div>
-          <dt>OPA account</dt>
-          <dd>{building.opaAccount || "Not listed"}{building.parcelCount > 1 ? ` · ${building.parcelCount} parcels on the licenses` : ""}</dd>
         </div>
         <div>
           <dt>Owner-occupied flag</dt>
           <dd>{building.ownerOccupied ? "Yes on every license at this address" : "No, or not on every license"}</dd>
         </div>
       </dl>
+      <details>
+        <summary>Record details</summary>
+        <p>City account {building.opaAccount || "not listed"}{building.parcelCount > 1 ? `. ${building.parcelCount} parcels on the licenses.` : ""}</p>
+      </details>
     </section>
 
     <section class="section">
       <h2>Rental license</h2>
-      <p class="sub">Status is the City’s licensestatus. This site does not decide whether a license is valid.</p>
+      <p class="sub">License status as listed by the City.</p>
       <ul class="timeline">
         {building.licenses.map((license) => (
           <li>
@@ -151,47 +173,41 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
     <section class="section">
       <h2>L&amp;I violations</h2>
       <p class="sub">
-        Open cases are included at any age. Other violations are those dated {meta.lookbackStart} or later.
-        The title is the City’s violationcodetitle, so the line says what the violation is.
-        {building.violationTotal > building.violations.length ? ` Showing ${building.violations.length} of ${building.violationTotal}, open cases first.` : ""}
+        Open violations are included at any age. Other violations are those dated {meta.lookbackStart} or later.
+        {building.violationTotal > building.violations.length ? ` Showing ${building.violations.length} of ${building.violationTotal}.` : ""}
       </p>
       <div class="pills">
         <span class="pill open">{building.vOpen} open</span>
-        <span class="pill closed">{building.vClosed} closed in this window</span>
-        <span class="pill other">{building.vOther} other status</span>
+        <span class="pill closed">{building.vClosed} fixed or closed in this window</span>
+        <span class="pill other">{building.vOther} other</span>
       </div>
       {groups.length === 0 ? (
-        <p>No open violations, and no other violations dated on or after {meta.lookbackStart}, matched this parcel in the City violations table.</p>
+        <p>No open violations, and no other violations dated on or after {meta.lookbackStart}, matched this parcel.</p>
       ) : (
-        groups.map((group) => (
-          <section class="cat">
-            <h3>{group.category}</h3>
-            <p class="card-meta">{group.counts.open} open · {group.counts.closed} closed · {group.counts.other} other</p>
-            <ul class="timeline">
-              {group.items.map((item) => (
-                <li>
-                  <span class:list={["pill", item.state]}>{stateLabel[item.state]}</span>
-                  <strong> {item.title}</strong>
-                  <div class="code">{item.code || "Code not listed"}{item.id ? ` · ${item.id}` : ""}{item.caseNumber ? ` · case ${item.caseNumber}` : ""}</div>
-                  <div class="card-meta">
-                    Violation date {formatDate(item.date)}
-                    {item.caseOpened ? ` · case opened ${formatDate(item.caseOpened)}` : ""}
-                    {item.caseClosed ? ` · case closed ${formatDate(item.caseClosed)}` : ""}
-                    {item.resolved ? ` · resolution date ${formatDate(item.resolved)}` : ""}
-                    {item.inspected ? ` · last inspection ${formatDate(item.inspected)}` : ""}
-                  </div>
-                  <div class="card-meta">
-                    Case status: {item.caseStatus || "Not listed"} · Violation status: {item.violationStatus || "Not listed"}
-                    {item.priority ? ` · Priority: ${item.priority}` : ""}
-                    {item.appeal ? " · City record flags an appeal." : ""}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
+        groups.map((group) => {
+          const openItems = group.items.filter((item) => statusTone(item.violationStatus, item.caseStatus) === "open");
+          const visible = openItems.slice(0, 5);
+          const hidden = group.items.filter((item) => !visible.includes(item));
+          return (
+            <section class="cat">
+              <h3>{group.category}</h3>
+              <p class="card-meta">{group.counts.open} open · {group.counts.closed} fixed or closed · {group.counts.other} other</p>
+              <ul class="timeline">
+                {visible.map((item) => <li><ViolationItem item={item} /></li>)}
+              </ul>
+              {hidden.length > 0 && (
+                <details>
+                  <summary>Show all</summary>
+                  <ul class="timeline">
+                    {hidden.map((item) => <li><ViolationItem item={item} /></li>)}
+                  </ul>
+                </details>
+              )}
+            </section>
+          );
+        })
       )}
-      <p class="sub">Older rows from the legacy li_violations extract are not on this page. <a href={`${base}violations/`}>How categories are assigned</a>.</p>
+      <p class="sub">Violations before Nov 2022 that are closed aren't shown. <a href={`${base}violations/`}>How categories are assigned</a>.</p>
     </section>
 
     <section class="section" id="reviews">
@@ -210,13 +226,18 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
               <p class="card-meta">Tenancy {review.tenancyStart}{review.tenancyEnd ? ` to ${review.tenancyEnd}` : " to present"}{review.published ? ` · published ${review.published}` : ""} · verified</p>
             </article>
           ))}
-          <p class="cta"><a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Share a verified tenant review</a></p>
+          <p class="cta">
+            <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
+            <span class="review-note">Review your place → unlock every Philly review.</span>
+          </p>
         </>
       ) : (
         <>
-          <p>No verified tenant review is on file for this building. Nothing below is a star rating.</p>
-          <p class="cta"><a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Be the first verified tenant to review this building</a></p>
-          {/PLACEHOLDER/i.test(runtime.reviewFormUrl) && <p class="note">The form link is still a placeholder in the site config. The site owner has to replace it before the form collects reviews.</p>}
+          <p>No verified reviews yet. Be the first. Reviewing your place unlocks every review on the site.</p>
+          <p class="cta">
+            <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
+            <span class="review-note">Review your place → unlock every Philly review.</span>
+          </p>
         </>
       )}
     </section>
@@ -233,7 +254,10 @@ const stateLabel = { open: "Open", closed: "Closed", other: "Other status" };
     <section class="section review-end">
       <h2>Lived here?</h2>
       <p>The license, owner, and violation records above stay on this page either way. A review is a separate tenant opinion, published only after proof of tenancy is checked.</p>
-      <p class="cta"><a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a></p>
+      <p class="cta">
+        <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
+        <span class="review-note">Review your place → unlock every Philly review.</span>
+      </p>
     </section>
   </div>
 </Base>

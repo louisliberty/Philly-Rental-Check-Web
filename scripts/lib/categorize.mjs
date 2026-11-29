@@ -91,12 +91,17 @@ export function categorize(code, title) {
   return "Other";
 }
 
-/** open | closed | other, from casestatus + violationstatus on the violations table. */
+/**
+ * Open or closed follows the violation status. A complied violation is never open.
+ * Case status is used only when the violation status is blank.
+ */
 export function violationState(row) {
-  const cs = String(row.casestatus || row.caseStatus || "").toUpperCase().trim();
   const vs = String(row.violationstatus || row.violationStatus || "").toUpperCase().trim();
-  if (OPEN_CASES.has(cs) || vs === "OPEN") return "open";
-  if (cs === "CLOSED" || CLOSED_VIOLATION.has(vs)) return "closed";
+  const cs = String(row.casestatus || row.caseStatus || "").toUpperCase().trim();
+  if (CLOSED_VIOLATION.has(vs) || vs === "CLOSED" || vs === "COMPLIED") return "closed";
+  if (vs === "OPEN") return "open";
+  if (!vs && (OPEN_CASES.has(cs) || cs === "OPEN")) return "open";
+  if (!vs && cs === "CLOSED") return "closed";
   return "other";
 }
 

@@ -18,7 +18,7 @@ const checks = [
   ["home title", home.includes("Philadelphia Landlord & Apartment Reviews | Check Violations & Ratings")],
   ["home h1", home.includes("Check Your Philly Landlord & Building Before You Sign a Lease")],
   ["placeholder", home.includes("Search by Philly street address, building name, or management company...")],
-  ["h2 companies", home.includes("Browse Top &amp; Worst Property Management Companies in Philadelphia") || home.includes("Browse Top & Worst Property Management Companies in Philadelphia")],
+  ["h2 companies", home.includes("Largest Philadelphia Rental Portfolios and Most Open Violations per Unit")],
   ["h2 neighborhoods", home.includes("Explore Philly Apartment Reviews by Neighborhood")],
   ["h2 violations", home.includes("Look Up Philly L&amp;I Code Violations") || home.includes("Look Up Philly L&I Code Violations")],
   ["disclaimer", home.includes("not affiliated with the City of Philadelphia")],
@@ -33,7 +33,7 @@ for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) {
 }
 if (!read("llms.txt").includes("Philly Rental Check")) failures.push("llms.txt");
 if (!read("sitemap-index.xml").includes("<sitemapindex")) failures.push("sitemap index");
-if (!read("search-index.json").startsWith("[")) failures.push("search index");
+if (!read("search/c.json").startsWith("[")) failures.push("search shard");
 if (!read("404.html").includes("That page is not in this build")) failures.push("404");
 
 const buildingDir = path.join(dist, "building");
@@ -44,7 +44,7 @@ else {
   if (!html.includes("Tenant Reviews, Violations & Landlord Info") && !html.includes("Tenant Reviews, Violations &amp; Landlord Info")) {
     failures.push("building title");
   }
-  if (!html.includes("Be the first verified tenant to review this building")) failures.push("empty review cta");
+  if (!html.includes("No verified reviews yet. Be the first.")) failures.push("empty review cta");
   if (!html.includes("Lived here? Review this building")) failures.push("header review cta");
   if (!html.includes("review-dock")) failures.push("mobile review bar");
   if (!html.includes("address=") || !html.includes("slug=")) failures.push("tally prefill params");

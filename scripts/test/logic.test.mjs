@@ -40,7 +40,7 @@ test("categorizes Philadelphia violation codes by title and number", () => {
 test("case status distinguishes open and closed violations", () => {
   assert.equal(violationState({ casestatus: "IN VIOLATION", violationstatus: "OPEN" }), "open");
   assert.equal(violationState({ casestatus: "UNDER INVESTIGATION", violationstatus: "OPEN" }), "open");
-  assert.equal(violationState({ casestatus: "IN VIOLATION", violationstatus: "COMPLIED" }), "open");
+  assert.equal(violationState({ casestatus: "IN VIOLATION", violationstatus: "COMPLIED" }), "closed");
   assert.equal(violationState({ casestatus: "CLOSED", violationstatus: "COMPLIED" }), "closed");
   assert.equal(violationState({ casestatus: "COMPLIED, BALANCE DUE", violationstatus: "SVN ISSUED" }), "other");
 });
@@ -160,7 +160,7 @@ test("repository variables override the placeholder form and the project-site do
   assert.equal(configured.base, "/");
   assert.equal(configured.siteUrl, "https://phillyrentalcheck.com");
   const blank = resolveRuntimeConfig({ REVIEW_FORM_URL: "  ", CUSTOM_DOMAIN: "" });
-  assert.equal(blank.reviewFormUrl, "https://tally.so/r/PLACEHOLDER");
+  assert.equal(blank.reviewFormUrl, "https://tally.so/r/0VOzg9");
   assert.equal(blank.customDomain, "");
   const quoted = resolveRuntimeConfig({ REVIEW_FORM_URL: '"https://tally.so/r/quoted"' });
   assert.equal(quoted.reviewFormUrl, "https://tally.so/r/quoted");

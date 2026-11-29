@@ -1,40 +1,28 @@
 ---
 import Base from "../layouts/Base.astro";
-import LawyerNote from "../components/LawyerNote.astro";
 import { resolveRuntimeConfig } from "../../site.config.mjs";
 const runtime = resolveRuntimeConfig();
 ---
-<Base title="Content, Takedown, and Dispute Policy | Philly Rental Check" description="How to dispute a Philly Rental Check page: City records, transcription errors, and tenant reviews. Starter policy text for lawyer review.">
+<Base title="Content and Dispute Policy | Philly Rental Check" description="How to ask Philly Rental Check to correct a city record display or a tenant review.">
   <div class="wrap prose">
-    <LawyerNote />
-    <h1>Content, takedown, and dispute policy</h1>
+    <h1>Content and dispute policy</h1>
+    <p class="fine">Policies last updated November 29, 2026.</p>
     <p>
-      Philly Rental Check publishes two kinds of material: City of Philadelphia public records, and tenant reviews that staff have marked verified.
-      They are corrected in different ways.
+      This site publishes two kinds of material: public records from the City of Philadelphia, and reviews from tenants after we have checked that they lived at the address.
     </p>
     <h2>City records</h2>
     <p>
-      License numbers, owner names, and violation titles are copied from City open data. If the City record is wrong, the correction has to start with the City department that keeps it.
-      We will fix a mistake we introduced while copying or grouping those records, including a bad address match, a duplicated building, or a violation attached to the wrong parcel.
+      License numbers, owner names, and violation descriptions come from city open data. If the city record itself is wrong, the correction starts with the city department that keeps it.
+      If we copied a record onto the wrong building, email <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a> and we will fix our copy.
     </p>
     <p>
-      We do not delete an accurate public record because a landlord or tenant disputes the underlying inspection. We can add a short note when we are shown a later City determination that our extract does not yet contain.
-      “Worst” lists are arithmetic on open violations per unit. They are not accusations beyond those records. A request to be removed from that list is a request to change the math, which we will not do.
+      Lists of open violations per licensed unit are counts from those records. They are not a rating of a landlord. We do not remove a correct city record because someone disagrees with the inspection.
     </p>
     <h2>Reviews</h2>
     <p>
-      A review can be taken down or corrected when the writer asks, when we learn the proof of tenancy was not genuine, or when the text publishes a private phone number, account number, or other personal data that is not needed to describe the tenancy.
-      Opinion about maintenance, pests, heat, deposits, noise, or value stays up if it was verified and is not a threat or a knowingly false statement of fact. We do not have a comments database. Removal means deleting the file and rebuilding the site.
+      A tenant can ask us to take down or correct their own review. A landlord can ask us to look again if the review does not match a real tenancy, publishes a private phone number or account number, or states something we can check as false.
+      Opinion about maintenance, heat, pests, deposits, noise, or value stays up when the tenancy was verified.
     </p>
-    <h2>How to write</h2>
-    <p>
-      Email <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a> with the page URL, what is wrong, and any City document or case number that supports the point.
-      Please do not send full Social Security numbers or images of government IDs. We aim to acknowledge requests and to say what we changed, but this page does not promise a response time.
-    </p>
-    <h2>Copyright</h2>
-    <p>
-      Review text is published with the tenant’s submission to the form. If you believe a page uses your copyrighted material, send the URL and a description of the work.
-      City records are public data. Our selection, grouping, and page text are covered by the site terms.
-    </p>
+    <p>Write to <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a> with the page address and what should change. Please do not send full identity numbers.</p>
   </div>
 </Base>
