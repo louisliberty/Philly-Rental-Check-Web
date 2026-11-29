@@ -16,6 +16,7 @@ import { loadReviews, validateReview } from "../lib/reviews.mjs";
 import { buildingGraph, homeGraph } from "../lib/schema.mjs";
 import { selectBuildings } from "../lib/select.mjs";
 import { reviewFormHref } from "../../src/lib/format.js";
+import { resolveRuntimeConfig } from "../../site.config.mjs";
 
 test("categorizes Philadelphia violation codes by title and number", () => {
   assert.equal(categorize("PM15-602.2", "MECHANICAL & ELECTRICAL- HEATING RESIDENTIAL"), "Heat & Hot Water");
@@ -147,6 +148,22 @@ test("schema includes AggregateRating only when verified reviews exist", () => {
     description: "Lookup",
   });
   assert.equal(home["@graph"].some((node) => node["@type"] === "SearchAction" || node.potentialAction?.["@type"] === "SearchAction"), true);
+});
+
+test("repository variables override the placeholder form and the project-site domain", () => {
+  const configured = resolveRuntimeConfig({
+    REVIEW_FORM_URL: "https://tally.so/r/realform",
+    CUSTOM_DOMAIN: "phillyrentalcheck.com",
+  });
+  assert.equal(configured.reviewFormUrl, "https://tally.so/r/realform");
+  assert.equal(configured.customDomain, "phillyrentalcheck.com");
+  assert.equal(configured.base, "/");
+  assert.equal(configured.siteUrl, "https://phillyrentalcheck.com");
+  const blank = resolveRuntimeConfig({ REVIEW_FORM_URL: "  ", CUSTOM_DOMAIN: "" });
+  assert.equal(blank.reviewFormUrl, "https://tally.so/r/PLACEHOLDER");
+  assert.equal(blank.customDomain, "");
+  const quoted = resolveRuntimeConfig({ REVIEW_FORM_URL: '"https://tally.so/r/quoted"' });
+  assert.equal(quoted.reviewFormUrl, "https://tally.so/r/quoted");
 });
 
 test("building review links prefill Tally hidden fields without dropping the form path", () => {

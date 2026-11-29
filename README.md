@@ -32,7 +32,14 @@ Reviews are not stored in a database. Set the form URL in one place:
 - `reviewFormUrl` in `site.config.mjs`, or
 - the `REVIEW_FORM_URL` environment variable (repository variable on the Actions job is enough).
 
-The default is a Tally placeholder (`https://tally.so/r/PLACEHOLDER`). The Actions workflow passes the `REVIEW_FORM_URL` repository variable into the build. Every review button uses that URL. The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields:
+The default in `site.config.mjs` is a Tally placeholder (`https://tally.so/r/PLACEHOLDER`). The Pages workflow passes these **Actions repository variables** (Settings → Secrets and variables → Actions → Variables, not Secrets) into the build step:
+
+- `REVIEW_FORM_URL` — the full form URL. An empty value keeps the placeholder.
+- `CUSTOM_DOMAIN` — bare hostname, if you use one.
+
+Save the variable, then run **Refresh data and deploy** again. A run that started before the variable existed will not see it. The build fails if `REVIEW_FORM_URL` is set and the HTML still contains the placeholder.
+
+Every review button uses that URL. The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields: The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields:
 
 `?address=30%20N%2023rd%20St%2C%20Philadelphia%2C%20PA%2019103&slug=30-n-23rd-st`
 

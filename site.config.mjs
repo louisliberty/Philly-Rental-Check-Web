@@ -45,13 +45,28 @@ export const siteConfig = {
   maxStreetsPerCorridor: 20,
 };
 
+/** Bracket access so Vite does not replace process.env.REVIEW_FORM_URL at bundle time. */
+function readEnv(env, key) {
+  if (!env || typeof env !== "object") return "";
+  const value = env[key];
+  if (typeof value !== "string") return "";
+  let text = value.trim();
+  if (
+    (text.startsWith('"') && text.endsWith('"')) ||
+    (text.startsWith("'") && text.endsWith("'"))
+  ) {
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+}
+
 export function resolveRuntimeConfig(env = process.env) {
-  const customDomain = String(env.CUSTOM_DOMAIN ?? siteConfig.customDomain ?? "").trim();
-  const reviewFormUrl = String(env.REVIEW_FORM_URL || siteConfig.reviewFormUrl).trim();
-  const contactEmail = String(env.CONTACT_EMAIL || siteConfig.contactEmail).trim();
-  const maxBuildingPages = positiveInt(env.MAX_BUILDING_PAGES, siteConfig.maxBuildingPages);
+  const customDomain = readEnv(env, "CUSTOM_DOMAIN") || String(siteConfig.customDomain ?? "").trim();
+  const reviewFormUrl = readEnv(env, "REVIEW_FORM_URL") || siteConfig.reviewFormUrl;
+  const contactEmail = readEnv(env, "CONTACT_EMAIL") || siteConfig.contactEmail;
+  const maxBuildingPages = positiveInt(readEnv(env, "MAX_BUILDING_PAGES"), siteConfig.maxBuildingPages);
   const violationLookbackYears = positiveInt(
-    env.VIOLATION_LOOKBACK_YEARS,
+    readEnv(env, "VIOLATION_LOOKBACK_YEARS"),
     siteConfig.violationLookbackYears,
   );
 
@@ -61,11 +76,12 @@ export function resolveRuntimeConfig(env = process.env) {
     siteOrigin = `https://${customDomain.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
     base = "/";
   }
-  if (env.BASE_PATH) {
-    base = env.BASE_PATH.startsWith("/") ? env.BASE_PATH : `/${env.BASE_PATH}`;
+  const basePath = readEnv(env, "BASE_PATH");
+  if (basePath) {
+    base = basePath.startsWith("/") ? basePath : `/${basePath}`;
     if (base !== "/" && base.endsWith("/")) base = base.slice(0, -1);
   }
-  const siteUrl = String(env.SITE_URL || (base === "/" ? siteOrigin : `${siteOrigin}${base}`)).replace(
+  const siteUrl = String(readEnv(env, "SITE_URL") || (base === "/" ? siteOrigin : `${siteOrigin}${base}`)).replace(
     /\/$/,
     "",
   );

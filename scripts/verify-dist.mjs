@@ -49,6 +49,15 @@ else {
   if (!html.includes("review-dock")) failures.push("mobile review bar");
   if (!html.includes("address=") || !html.includes("slug=")) failures.push("tally prefill params");
   if (html.includes("AggregateRating")) failures.push("aggregate rating without reviews");
+  const configuredForm = String(process.env.REVIEW_FORM_URL || "").trim().replace(/^['"]|['"]$/g, "");
+  if (configuredForm) {
+    if (!html.includes(configuredForm) || !home.includes(configuredForm)) {
+      failures.push("built HTML does not use REVIEW_FORM_URL");
+    }
+    if (html.includes("tally.so/r/PLACEHOLDER") || home.includes("tally.so/r/PLACEHOLDER")) {
+      failures.push("placeholder form URL still in HTML");
+    }
+  }
 }
 
 function dirSize(dir) {
