@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "../public/search-normalize.js";
+import { entrySearchText, matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "../public/search-normalize.js";
 
 const failures = [];
 function check(name, ok, detail = "") {
@@ -19,7 +19,7 @@ for (const query of queries) {
   const norm = normalizeSearch(query);
   const rows = JSON.parse(fs.readFileSync(`public/search/${shardFor(norm)}.json`, "utf8"));
   const hits = rows
-    .map((row) => ({ row, norm: normalizeSearch(row[2]) }))
+    .map((row) => ({ row, norm: normalizeSearch(entrySearchText(row)) }))
     .filter((item) => matchesQuery(item.norm, norm))
     .map((item) => ({ ...item, rank: rankHit(item.row[0], item.norm, norm) }))
     .sort((a, b) => a.rank - b.rank || a.row[2].localeCompare(b.row[2]));
@@ -61,6 +61,23 @@ check("henry badge is not Open next to Fixed", !henry.includes('pill open">Open<
 const chestnut = page("dist/building/1500-chestnut-st/index.html");
 check("chestnut condo label", chestnut.includes("Condo building: units are licensed by individual owners"));
 check("chestnut hides a sample resident", !chestnut.includes("Nicholas Stevens") && !chestnut.includes("Matthew Garippa"));
+
+const locustPath = "dist/building/1500-14-locust-st/index.html";
+const locust = fs.existsSync(locustPath) ? page(locustPath) : "";
+check("locust page exists", Boolean(locust));
+check("locust expired-license badge", locust.includes("The City shows no active rental license for this address") && locust.includes("2025"));
+check("locust open violations", /10 open violation/.test(locust));
+check("locust does not call anyone illegal", !/illegal|unlicensed landlord/i.test(locust));
+for (const query of ["1500 Locust", "1500 Locust Street"]) {
+  const norm = normalizeSearch(query);
+  const rows = JSON.parse(fs.readFileSync(`public/search/${shardFor(norm)}.json`, "utf8"));
+  const hits = rows
+    .map((row) => ({ row, norm: normalizeSearch(entrySearchText(row)) }))
+    .filter((item) => matchesQuery(item.norm, norm))
+    .map((item) => ({ ...item, rank: rankHit(item.row[0], item.norm, norm) }))
+    .sort((a, b) => a.rank - b.rank || a.row[2].localeCompare(b.row[2]));
+  check(`search “${query}”`, hits[0]?.row[1] === "1500-14-locust-st", hits[0]?.row[1] || "none");
+}
 
 const names = [];
 for (const file of fs.readdirSync("public/search")) {

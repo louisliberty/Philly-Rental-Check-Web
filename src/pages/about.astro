@@ -15,8 +15,9 @@ const base = import.meta.env.BASE_URL;
     <p>This build read {formatNumber(meta.licensesRead)} active rental licenses on {formatDate(meta.fetchedAt)} and published {formatNumber(meta.buildingPages)} building pages (cap {formatNumber(meta.maxBuildingPages)}).</p>
     <h2>Where the records come from</h2>
     <p>
-      The records come from the City of Philadelphia: active rental licenses, property ownership, and code violations.
-      This edition includes {formatNumber(meta.buildingPages)} building pages out of {formatNumber(meta.residentialBuildings)} licensed rental addresses, chosen so the site stays fast.
+      The records come from the City of Philadelphia: rental licenses, property ownership, and code violations.
+      A page can come from an active license, a rental license that expired in the last five years, or a multi-family or apartment building on the assessment record.
+      This edition includes {formatNumber(meta.buildingPages)} building pages out of {formatNumber(meta.residentialBuildings)} candidate addresses, chosen so the site stays fast.
       Closed violations from before November 2022 are left off. Open violations stay, whatever the date.
     </p>
     <h2>What we will not invent</h2>
@@ -24,7 +25,7 @@ const base = import.meta.env.BASE_URL;
       <li>No star rating unless a verified tenant review is published for that building.</li>
       <li>Portfolio size is a count of licensed units. Open violations per unit are a count from city inspection records.</li>
       <li>A company appears only when the license, the license contact, or the city owner record names it.</li>
-      <li>No pages for owner-occupied single-family homes, and none for houses that do not have an active rental license.</li>
+      <li>No pages for owner-occupied single-family homes. Pure hotel and assisted-living licenses are left out.</li>
     </ul>
     <h2>Limits you should expect</h2>
     <ul>

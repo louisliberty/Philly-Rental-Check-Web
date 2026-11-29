@@ -9,7 +9,7 @@ const rows = Object.entries(meta.categoryCounts);
   <div class="wrap prose">
     <h1>Philly L&amp;I code violations and rental licenses</h1>
     <p>
-      A rental license lookup on this site starts from active rental licenses published by the City of Philadelphia.
+      A rental license lookup on this site starts from City rental licenses, including licenses that expired in the last five years, and from apartment buildings on the assessment record.
       The owner and building type come from the city’s property assessment records.
       Each violation line uses the city’s own description of the problem, plus whether it is still open.
     </p>
@@ -47,7 +47,6 @@ const rows = Object.entries(meta.categoryCounts);
       <li>Closed violations dated before {meta.lookbackStart}, unless the case is still open.</li>
       <li>Closed violations from before November 2022.</li>
       <li>Buildings past the page cap, pure hotel licenses, pure assisted-living licenses, and owner-occupied single-family homes.</li>
-      <li>Any address with no active rental license.</li>
     </ul>
     <p>The City file can be wrong or late. A missing violation is not proof that a building is in good condition. <a href={`${base}about/`}>Read the data notes</a>.</p>
   </div>

@@ -97,12 +97,13 @@ Within the cap, the build keeps addresses in this order:
 
 1. Addresses listed in `data/include-addresses.txt`, and any building that already has an approved review.
 2. Licenses that name PMC, OCF, a legal/owner name starting with `POST `, or Alterra.
-3. Buildings with 3 or more licensed units.
-4. Any other licensed building with an open L&I case.
-5. Two-unit buildings in the Penn, Drexel, or Temple ZIP corridors (19104, 19122, 19121, 19133).
-6. Remaining two-unit buildings, then other licensed rentals, if the cap still has room.
+3. Buildings with 3 or more units.
+4. Any building with an open L&I case.
+5. Buildings whose rental license expired in the last five years, and multi-family or apartment parcels with no rental license. These come ahead of small active-license buildings that have no violations.
+6. Two-unit buildings in the Penn, Drexel, or Temple ZIP corridors (19104, 19122, 19121, 19133).
+7. Remaining two-unit buildings, then other licensed rentals, if the cap still has room.
 
-Owner-occupied single-family homes are not published. Pure hotel and pure assisted-living licenses are not published. Houses with no active rental license are never included.
+Owner-occupied single-family homes are not published. Pure hotel and pure assisted-living licenses are not published. A building with no active license still gets a page when its rental license expired in the last five years, or when the assessment record calls it multi-family or an apartment. The page says the City shows no active rental license and, when the record has one, the last expiration date.
 
 Company hubs are created for matched brand names, and for other company legal names or named agents with at least 4 buildings or 40 units (`minPortfolioBuildings`, `minPortfolioUnits`). “Highest open violations per unit” only includes groups with at least 2 buildings and 30 units. That list is arithmetic on City records. It is not an opinion.
 

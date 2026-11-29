@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { matchesQuery, normalizeSearch, rankHit } from "../../public/search-normalize.js";
+import { sameSideNumbers } from "../lib/address.mjs";
 import { completeOrgName, formatOrgName, presentOrganization } from "../lib/names.mjs";
 import aliases from "../../data/entity-aliases.json" with { type: "json" };
 
@@ -24,6 +25,14 @@ test("a house number inside a printed range matches that building first", () => 
   assert.equal(rankHit("b", entry, query), 1);
   assert.equal(rankHit("b", normalizeSearch("1500 Chestnut St"), normalizeSearch("1500 Chestnut Street")), 0);
   assert.ok(rankHit("c", normalizeSearch("PMC Property Group"), query) > rankHit("b", entry, query));
+});
+
+test("a printed range matches only the same side of the street", () => {
+  assert.deepEqual(sameSideNumbers("1500-14 LOCUST ST"), ["1500", "1502", "1504", "1506", "1508", "1510", "1512", "1514"]);
+  const entry = normalizeSearch("1500-14 Locust St 1500 1502 1504 1506 1508 1510 1512 1514");
+  assert.equal(matchesQuery(entry, normalizeSearch("1506 Locust St")), true);
+  assert.equal(matchesQuery(entry, normalizeSearch("1501 Locust St")), false);
+  assert.equal(rankHit("b", entry, normalizeSearch("1500 Locust Street")), 1);
 });
 
 test("organization names keep acronyms and drop the agent", () => {

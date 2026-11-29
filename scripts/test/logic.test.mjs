@@ -188,4 +188,9 @@ test("page cap keeps brand and multi-unit buildings ahead of plain one-unit rent
   ];
   const picked = selectBuildings(buildings, 3).map((building) => building.slug);
   assert.deepEqual(picked, ["brand", "apt", "open"]);
+  const quiet = [
+    { slug: "active-small", units: 1, openViolations: 0, brandMatch: false, inStudentCorridor: false, force: false, activeLicense: true },
+    { slug: "expired", units: 1, openViolations: 0, brandMatch: false, inStudentCorridor: false, force: false, activeLicense: false },
+  ];
+  assert.deepEqual(selectBuildings(quiet, 1).map((building) => building.slug), ["expired"]);
 });

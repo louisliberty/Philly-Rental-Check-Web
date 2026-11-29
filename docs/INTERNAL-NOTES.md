@@ -18,6 +18,10 @@ The OPA `owner_1` field in `opa_properties_public` is 40 characters. Names such 
 
 Personal names are not shown. Organization detection looks for words such as LLC, LP, Inc, Trust, University, Authority, and Association.
 
+## Licenses that are not active
+
+`business_licenses` is filtered to `licensetype = Rental`. Active rows are cached in `licenses.json`. Rows with `licensestatus <> 'Active'` and `expirationdate` within five years are cached in `licenses-inactive-5y.json`. Apartment and multi-family parcels with no rental license come from `opa_properties_public` (`opa-apartments.json`) and are joined on `parcel_number`, not on the address string. Violations attach when `opa_account_num` matches or the violation address normalizes to the building, including each same-side number in a printed range such as 1500-14.
+
 ## Open violations
 
 A violation is open only when its own status is open, or when that status is blank and the case is still in violation. A complied violation is never counted as open, even if the case status still says in violation.

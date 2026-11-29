@@ -56,7 +56,7 @@ const topCategories = Object.entries(building.vByCat || {})
   .filter(([, counts]) => counts.open > 0)
   .sort((a, b) => b[1].open - a[1].open)
   .slice(0, 3);
-const licenseLabel = building.licenses[0]?.status || "Not listed";
+const licenseLabel = building.activeLicense === false ? "No active rental license" : building.licenses[0]?.status || "Not listed";
 ---
 <Base title={title} description={buildingDescription(building)} jsonLd={jsonLd} reviewDockHref={buildingReviewHref} headerReviewHref={buildingReviewHref}>
   <div class="wrap">
@@ -65,6 +65,12 @@ const licenseLabel = building.licenses[0]?.status || "Not listed";
       <div>
         <p class="sub">{building.neighborhood}{building.zip ? ` · ${building.zip}` : ""} · Philadelphia, PA</p>
         <h1>{building.address}</h1>
+        {building.activeLicense === false && (
+          <p class="banner">
+            The City shows no active rental license for this address.
+            {building.lastLicenseExpires ? ` Last license expired ${formatDate(building.lastLicenseExpires)}.` : ""}
+          </p>
+        )}
         {building.buildingName && <p class="lede">Building name on the license: {building.buildingName}</p>}
       </div>
       <span>
@@ -78,12 +84,13 @@ const licenseLabel = building.licenses[0]?.status || "Not listed";
       </p>
       <p class="card-meta">
         {building.latestViolation ? `Most recent violation ${formatDate(building.latestViolation)}. ` : ""}
-        License {licenseLabel}. {reviews.length} verified {reviews.length === 1 ? "review" : "reviews"}.
+        {building.activeLicense === false ? "No active rental license. " : `License ${licenseLabel}. `}
+        {reviews.length} verified {reviews.length === 1 ? "review" : "reviews"}.
         <a href="#reviews">Jump to reviews</a>
       </p>
     </section>
     <div class="pills">
-      <span class="pill">{building.units} licensed {building.units === 1 ? "unit" : "units"}</span>
+      <span class="pill">{building.units} {building.activeLicense === false ? `unit${building.units === 1 ? "" : "s"} on the city record` : `licensed ${building.units === 1 ? "unit" : "units"}`}</span>
       <span class:list={["pill", building.vOpen > 0 ? "open" : "closed"]}>{building.vOpen} open violation{building.vOpen === 1 ? "" : "s"}</span>
       <span class="pill">{building.licenseCount} rental {building.licenseCount === 1 ? "license" : "licenses"}</span>
     </div>
@@ -153,18 +160,22 @@ const licenseLabel = building.licenses[0]?.status || "Not listed";
     <section class="section">
       <h2>Rental license</h2>
       <p class="sub">License status as listed by the City.</p>
+      {building.licenses.length === 0 ? (
+        <p>No rental license row is on the city extract for this address.</p>
+      ) : (
       <ul class="timeline">
         {building.licenses.map((license) => (
           <li>
             <strong>#{license.num || "number not listed"}</strong> · {license.status || "Status not listed"} · {license.units} units
             <div class="card-meta">
               {license.category || "Category not listed"} · Last issued {formatDate(license.issued)} · Expires {formatDate(license.expires)}
-              {license.expires && license.expires < today ? " · The expiration date on the record is in the past while the City status is still the value shown." : ""}
+              {license.status === "Active" && license.expires && license.expires < today ? " · The expiration date on the record is in the past while the City status is still the value shown." : ""}
             </div>
             {license.legalName && <div>Legal name: {license.legalName}</div>}
           </li>
         ))}
       </ul>
+      )}
       {building.licenseCount > building.licenses.length && (
         <p class="note">Showing {building.licenses.length} of {building.licenseCount} license rows at this address. Unit-level rows are counted in the unit total when every row is a single unit.</p>
       )}

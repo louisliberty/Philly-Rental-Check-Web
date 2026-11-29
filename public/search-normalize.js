@@ -62,16 +62,23 @@ export function houseRange(token) {
   if (end.length < start.length) end = start.slice(0, start.length - end.length) + end;
   const from = Number(start);
   const to = Number(end);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
-  return [from, to];
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 400) return null;
+  const step = from % 2 === to % 2 ? 2 : 1;
+  return [from, to, step];
+}
+
+export function numberInHouseRange(number, range) {
+  if (!range) return false;
+  const [from, to, step] = range;
+  if (number < from || number > to) return false;
+  return (number - from) % (step || 1) === 0;
 }
 
 export function tokenCovers(entryToken, queryToken) {
   if (entryToken === queryToken) return true;
   const range = houseRange(entryToken);
   if (!range || !/^\d+$/.test(queryToken)) return false;
-  const number = Number(queryToken);
-  return number >= range[0] && number <= range[1];
+  return numberInHouseRange(Number(queryToken), range);
 }
 
 export function matchesQuery(entryNorm, queryNorm) {
@@ -90,6 +97,10 @@ export function missingAddressLinks(formUrl, query) {
     atlas: `https://atlas.phila.gov/${address}`,
     notify: `${form}?address=${address}&notify=1`,
   };
+}
+
+export function entrySearchText(row) {
+  return row && row[3] ? `${row[2]} ${row[3]}` : row?.[2] || "";
 }
 
 export function shardFor(norm) {
@@ -113,6 +124,6 @@ function rangeAddressHit(entryNorm, queryNorm) {
   const entryRange = entry.map(houseRange).find(Boolean);
   if (!queryNumber || !entryRange) return false;
   const number = Number(queryNumber);
-  if (number < entryRange[0] || number > entryRange[1]) return false;
+  if (!numberInHouseRange(number, entryRange)) return false;
   return query.filter((token) => !/^\d+$/.test(token)).every((token) => entry.some((part) => tokenCovers(part, token)));
 }

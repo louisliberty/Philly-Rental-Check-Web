@@ -1,4 +1,4 @@
-import { matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "./search-normalize.js";
+import { entrySearchText, matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "./search-normalize.js";
 
 const input = document.querySelector("[data-search]");
 const out = document.querySelector("[data-results]");
@@ -76,7 +76,7 @@ if (input && out) {
     try {
       const data = await loadShard(shardFor(query));
       const hits = data
-        .map((row) => ({ row, norm: normalizeSearch(row[2]), rank: 0 }))
+        .map((row) => ({ row, norm: normalizeSearch(entrySearchText(row)), rank: 0 }))
         .filter((item) => matchesQuery(item.norm, query))
         .map((item) => ({ ...item, rank: rankHit(item.row[0], item.norm, query) }))
         .sort((a, b) => a.rank - b.rank || a.row[2].localeCompare(b.row[2]))
