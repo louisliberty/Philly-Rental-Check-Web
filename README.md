@@ -32,7 +32,18 @@ Reviews are not stored in a database. Set the form URL in one place:
 - `reviewFormUrl` in `site.config.mjs`, or
 - the `REVIEW_FORM_URL` environment variable (repository variable on the Actions job is enough).
 
-The default is a Tally placeholder (`https://tally.so/r/PLACEHOLDER`). Replace it with the real form before you ask tenants to write. Point every building page’s “Be the first verified tenant to review this building” link at a form that asks for proof of tenancy. The form itself is external. This repository only publishes reviews you approve.
+The default is a Tally placeholder (`https://tally.so/r/PLACEHOLDER`). The Actions workflow passes the `REVIEW_FORM_URL` repository variable into the build. Every review button uses that URL. The header button “Rate your building” opens the form with no address. Building-page buttons append query parameters so Tally can prefill hidden fields:
+
+`?address=30%20N%2023rd%20St%2C%20Philadelphia%2C%20PA%2019103&slug=30-n-23rd-st`
+
+Tally ignores a parameter that does not match a field. To store the address with the submission:
+
+1. Open the form in Tally and type `/hidden` to insert a Hidden fields block.
+2. Add a hidden field named exactly `address`.
+3. Add a second hidden field named exactly `slug` if you want the building-page slug (that is the `addressSlug` you put in `data/reviews/`).
+4. Publish the form. No site change is required after the field names match.
+
+The form itself is external. This repository only publishes reviews you approve. City license and violation text is never hidden behind the form.
 
 `CONTACT_EMAIL` changes the address on the policy pages. The default is `thelouisliberty@gmail.com`.
 

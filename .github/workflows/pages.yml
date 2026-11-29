@@ -22,6 +22,8 @@ env:
   DATA_REFRESH: "1"
   MAX_BUILDING_PAGES: "15000"
   NODE_OPTIONS: "--max-old-space-size=4096"
+  # Repository variable. Empty falls back to the placeholder in site.config.mjs.
+  REVIEW_FORM_URL: ${{ vars.REVIEW_FORM_URL }}
 
 jobs:
   build:

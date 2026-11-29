@@ -15,6 +15,7 @@ import { detectManager, extractBuildingName, extractParenthetical, groupKey, mat
 import { loadReviews, validateReview } from "../lib/reviews.mjs";
 import { buildingGraph, homeGraph } from "../lib/schema.mjs";
 import { selectBuildings } from "../lib/select.mjs";
+import { reviewFormHref } from "../../src/lib/format.js";
 
 test("categorizes Philadelphia violation codes by title and number", () => {
   assert.equal(categorize("PM15-602.2", "MECHANICAL & ELECTRICAL- HEATING RESIDENTIAL"), "Heat & Hot Water");
@@ -146,6 +147,19 @@ test("schema includes AggregateRating only when verified reviews exist", () => {
     description: "Lookup",
   });
   assert.equal(home["@graph"].some((node) => node["@type"] === "SearchAction" || node.potentialAction?.["@type"] === "SearchAction"), true);
+});
+
+test("building review links prefill Tally hidden fields without dropping the form path", () => {
+  const href = reviewFormHref("https://tally.so/r/abc123", {
+    address: "30 N 23rd St",
+    slug: "30-n-23rd-st",
+  });
+  const url = new URL(href);
+  assert.equal(url.origin + url.pathname, "https://tally.so/r/abc123");
+  assert.equal(url.searchParams.get("address"), "30 N 23rd St");
+  assert.equal(url.searchParams.get("slug"), "30-n-23rd-st");
+  assert.equal(reviewFormHref("https://tally.so/r/abc123?ref=site", { address: "1 Main St" }).includes("ref=site"), true);
+  assert.equal(reviewFormHref("not a url", { address: "1 Main St" }), "not a url");
 });
 
 test("page cap keeps brand and multi-unit buildings ahead of plain one-unit rentals", () => {

@@ -23,6 +23,7 @@ const checks = [
   ["h2 violations", home.includes("Look Up Philly L&amp;I Code Violations") || home.includes("Look Up Philly L&I Code Violations")],
   ["disclaimer", home.includes("not affiliated with the City of Philadelphia")],
   ["no aggregate on home", !home.includes("AggregateRating")],
+  ["header rate link", home.includes("Rate your building")],
 ];
 for (const [name, ok] of checks) if (!ok) failures.push(name);
 
@@ -43,9 +44,10 @@ else {
   if (!html.includes("Tenant Reviews, Violations & Landlord Info") && !html.includes("Tenant Reviews, Violations &amp; Landlord Info")) {
     failures.push("building title");
   }
-  if (!html.includes("Be the first verified tenant to review this building") && !html.includes("verified")) {
-    failures.push("review cta");
-  }
+  if (!html.includes("Be the first verified tenant to review this building")) failures.push("empty review cta");
+  if (!html.includes("Lived here? Review this building")) failures.push("header review cta");
+  if (!html.includes("review-dock")) failures.push("mobile review bar");
+  if (!html.includes("address=") || !html.includes("slug=")) failures.push("tally prefill params");
   if (html.includes("AggregateRating")) failures.push("aggregate rating without reviews");
 }
 
