@@ -118,7 +118,7 @@ async function pageExists(slug) {
   try {
     const response = await fetch(`${siteUrl}/building/${slug}/`, { redirect: "follow" });
     const text = await response.text();
-    const missing = response.status === 404 || text.includes("That page is not in this build");
+    const missing = response.status === 404 || text.includes("That page was not found");
     return { exists: response.ok && !missing, failed: false };
   } catch (error) {
     console.warn(`Page check failed for ${slug}: ${error.message}`);

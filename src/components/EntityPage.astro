@@ -3,7 +3,8 @@ import Crumbs from "./Crumbs.astro";
 import BuildingList from "./BuildingList.astro";
 import Pager from "./Pager.astro";
 import { slicePage } from "../lib/paging.js";
-import { formatNumber, rateNumber } from "../lib/format.js";
+import { formatDate, formatNumber, rateNumber } from "../lib/format.js";
+import meta from "../data/generated/meta.json";
 
 const { entity, page, pages, section } = Astro.props;
 const base = import.meta.env.BASE_URL;
@@ -20,9 +21,11 @@ function hrefFor(target) {
 }
 ---
 <div class="wrap">
-  <Crumbs items={[{ name: section === "owner" ? "Owners" : "Managers", href: `${base}${section === "owner" ? "owners" : "companies"}/` }, { name: entity.name }]} />
+  <Crumbs items={[{ name: "Landlords & companies", href: `${base}landlords/` }, { name: entity.name }]} />
   <p class="sub">{roleLabel[entity.role] || "Portfolio"}</p>
   <h1>{entity.name}{page > 1 ? ` (page ${page})` : ""}</h1>
+  <p class="updated"><time datetime={meta.fetchedAt.slice(0, 10)}>Updated {formatDate(meta.fetchedAt)}</time></p>
+  {entity.summary && <p>{entity.summary}</p>}
   <p>{entity.source}</p>
   {entity.note && <p class="note">{entity.note}</p>}
   <div class="stats">

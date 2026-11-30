@@ -29,6 +29,8 @@ import {
   isResidentialCategory,
   mergedUnits,
   normalizeAddressKey,
+  addressLead,
+  houseNumber,
   sameSideNumbers,
   slugifyAddress,
   streetFromAddress,
@@ -49,11 +51,13 @@ import {
   inDrexelArea,
   neighborhoodForZip,
 } from "./lib/neighborhoods.mjs";
-import { dateOnly, lookbackStart } from "./lib/dates.mjs";
+import { dateOnly, formatDate, lookbackStart } from "./lib/dates.mjs";
 import { loadReviews } from "./lib/reviews.mjs";
 import { SELECTION_NOTE, selectBuildings, studentFlag } from "./lib/select.mjs";
-import { completeOrgName, isOrganization, presentOrganization } from "./lib/names.mjs";
-import { normalizeSearch, shardFor } from "../public/search-normalize.js";
+import { completeOrgName, isOrganization, postHubLabel, presentOrganization, propertyTradeName } from "./lib/names.mjs";
+import { buildingSummary, portfolioSummary } from "./lib/summary.mjs";
+import { interestScore, isThinPage } from "./lib/select.mjs";
+import { indexShards, normalizeSearch, shardFor } from "../public/search-normalize.js";
 import aliases from "../data/entity-aliases.json" with { type: "json" };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -347,7 +351,14 @@ function groupLicenses(licenses, openCounts, allowlist) {
       manager,
       brandMatch: Boolean(manager?.brand),
       licensee: licensees.length ? mostCommonObject(licensees, (item) => item.key) : null,
-      buildingName: group.map((license) => extractBuildingName(license.business_name)).find(Boolean) || "",
+      buildingName: (() => {
+        const nick = group.map((license) => extractBuildingName(license.business_name)).find(Boolean) || "";
+        const trade =
+          nick ||
+          group.map((license) => propertyTradeName(license.business_name) || propertyTradeName(license.legalname)).find(Boolean) ||
+          "";
+        return trade;
+      })(),
       streetKey: street.key,
       streetName: street.name,
       streetSlug: street.slug,
@@ -360,6 +371,11 @@ function groupLicenses(licenses, openCounts, allowlist) {
       condoIndividuals: condoFromLicenses(group),
       individualOwners: new Set(group.filter((license) => String(license.legalentitytype || "").toLowerCase() === "individual").map((license) => String(license.legalname || "").trim()).filter(Boolean)).size,
       licenseCount: group.length,
+      postNameFields: group.map((license) => ({
+        legal: String(license.legalname || "").replace(/\s+/g, " ").trim(),
+        business: String(license.business_name || "").replace(/\s+/g, " ").trim(),
+        contact: String(license.ownercontact1name || "").replace(/\s+/g, " ").trim(),
+      })),
       licenseItems: sorted.slice(0, 8).map((license) => ({
         num: String(license.licensenum || ""),
         status: license.licensestatus || "",
@@ -732,7 +748,7 @@ function writeSitemaps(paths, lastmod) {
   fs.writeFileSync(path.join(publicDir, "sitemap-index.xml"), index);
 }
 
-function writeRobotsAndLlms(meta) {
+function writeRobotsAndLlms(meta, published = []) {
   const origin = config.siteUrl;
   fs.writeFileSync(
     path.join(publicDir, "robots.txt"),
@@ -763,36 +779,54 @@ function writeRobotsAndLlms(meta) {
       "",
       "> Public-record lookup for Philadelphia rental buildings, landlords, and property managers.",
       "",
-      "Philly Rental Check publishes City of Philadelphia rental licenses, OPA ownership, and L&I violations.",
-      "It does not invent ratings, scores, or reviews. Tenant reviews appear only after a person checks proof of tenancy and a JSON file is added to the site repository.",
+      "Philly Rental Check publishes City of Philadelphia rental licenses, property ownership, and L&I violations.",
+      "It does not invent ratings or scores. Reviews are published only after staff check proof of tenancy.",
       "The site is not affiliated with the City of Philadelphia.",
       "",
-      `Data fetched: ${meta.fetchedAt}`,
-      `Building pages in this build: ${meta.buildingPages} (cap ${meta.maxBuildingPages}).`,
+      `Data as of ${formatDate(meta.fetchedAt)}.`,
+      `Indexable building pages: ${meta.indexableBuildings}. Pages kept for visitors but not indexed: ${meta.noindexBuildings}. Cap ${meta.maxBuildingPages}.`,
       "",
       "## Start here",
       `- [Home](${origin}/)`,
       `- [About the data](${origin}/about/)`,
       `- [How reviews are verified](${origin}/how-we-verify/)`,
       `- [Rental licenses and L&I violations](${origin}/violations/)`,
-      `- [Property managers and licensees](${origin}/companies/)`,
-      `- [Owners of record](${origin}/owners/)`,
+      `- [Landlords and companies](${origin}/landlords/)`,
       `- [Neighborhoods](${origin}/neighborhood/)`,
       `- [Student housing corridors](${origin}/student/)`,
       "",
+      "## URL patterns",
+      "- /building/<address-slug>/ — example: 1500 Locust St → /building/1500-14-locust-st/",
+      "- /company/<slug>/",
+      "- /owner/<slug>/",
+      "- /neighborhood/<slug>/",
+      "",
+      "## Example buildings",
+      ...published
+        .filter((building) => !building.noindex)
+        .slice()
+        .sort((a, b) => (b.score || 0) - (a.score || 0))
+        .slice(0, 5)
+        .map((building) => `- [${building.leadAddress || building.address}](${origin}/building/${building.slug}/)`),
+      "",
       "## Sources",
-      "- City of Philadelphia via the Carto SQL API: https://phl.carto.com/api/v2/sql",
-      "- business_licenses (active Rental licenses)",
-      "- opa_properties_public (owner and building attributes)",
-      "- violations (violation code, title, case status, dates)",
+      "- City of Philadelphia open data",
+      "- rental licenses, including licenses that expired in the last five years, plus apartment buildings on the assessment record",
+      "- property ownership and building attributes",
+      "- violation records, including code, title, status, and dates",
       "",
       "## Do not treat as",
       "- A City website, an inspection, or legal advice",
       "- A complete list of every Philadelphia rental (pages are capped)",
-      "- A rating of any landlord unless the page shows verified tenant reviews that exist as files in the repository",
+      "- A rating of any landlord unless the page shows verified tenant reviews",
       "",
     ].join("\n"),
   );
+  const full = published
+    .filter((building) => !building.noindex)
+    .map((building) => `${building.leadAddress || building.address} | ${building.summary} | ${origin}/building/${building.slug}/`)
+    .join("\n");
+  fs.writeFileSync(path.join(publicDir, "llms-full.txt"), `${full}\n`);
   if (config.customDomain) {
     fs.writeFileSync(path.join(publicDir, "CNAME"), `${config.customDomain}\n`);
   }
@@ -818,15 +852,21 @@ async function main() {
   const grouped = groupLicenses([...activeLicenses, ...inactiveLicenses], openCounts, allowlist);
   const unlicensedParcels = addUnlicensedParcels(grouped.buildings, apartmentParcels, openCounts, grouped.usedSlugs);
   console.log(`inactive licenses ${inactiveLicenses.length}, unlicensed apartment addresses ${unlicensedParcels}`);
-  let reviewSlugs = new Set();
+  let loadedReviews = [];
   try {
-    reviewSlugs = new Set(loadReviews(path.join(root, "data/reviews")).map((review) => review.addressSlug));
+    loadedReviews = loadReviews(path.join(root, "data/reviews"));
   } catch (error) {
     console.error(error.message);
     process.exit(1);
   }
+  const reviewSlugs = new Set(loadedReviews.map((review) => review.addressSlug));
+  const reviewCounts = new Map();
+  for (const review of loadedReviews) {
+    reviewCounts.set(review.addressSlug, (reviewCounts.get(review.addressSlug) || 0) + 1);
+  }
   for (const building of grouped.buildings) {
-    if (reviewSlugs.has(building.slug)) building.force = true;
+    building.reviewCount = reviewCounts.get(building.slug) || 0;
+    if (building.reviewCount || reviewSlugs.has(building.slug)) building.force = true;
   }
   const missingReviews = [...reviewSlugs].filter((slug) => !grouped.buildings.some((building) => building.slug === slug));
   for (const slug of missingReviews) {
@@ -974,6 +1014,23 @@ async function main() {
 
   const companies = finalizeEntities(companiesIn, "company");
   const owners = finalizeEntities(ownersIn, "owner");
+  const postHub = companies.find((company) => company.slug === "post-named-licensees");
+  if (postHub) {
+    const legalNames = [];
+    const otherNames = [];
+    for (const building of selected) {
+      if (building.manager?.slug !== "post-named-licensees") continue;
+      for (const field of building.postNameFields || []) {
+        if (field.legal) legalNames.push(field.legal);
+        if (field.business) otherNames.push(field.business);
+        if (field.contact) otherNames.push(field.contact);
+      }
+    }
+    postHub.name = postHubLabel(legalNames, otherNames);
+    for (const building of selected) {
+      if (building.manager?.slug === "post-named-licensees") building.manager.name = postHub.name;
+    }
+  }
   const companyByKey = new Map(companies.map((entity) => [entity.linkKey, entity]));
   const ownerByKey = new Map(owners.map((entity) => [entity.linkKey, entity]));
 
@@ -996,12 +1053,15 @@ async function main() {
       : null;
     const ownerSection = building.ownerRecord && companyByKey.has(building.ownerRecord.key) && !ownerByKey.has(building.ownerRecord.key) ? "company" : "owner";
     const opa = building.opa;
-    return {
+    const lead = addressLead(building.address);
+    const record = {
       slug: building.slug,
       address: building.address,
+      leadAddress: lead.lead,
+      rangeAddress: lead.range,
       zip: building.zip,
       neighborhood: building.neighborhood,
-      neighborhoodSlug: neighborhoodOk ? building.neighborhoodSlug : "",
+      neighborhoodSlug: neighborhoodOk || building.neighborhoodSlug === "other" ? building.neighborhoodSlug : "",
       owner: building.owner,
       owner2: building.owner2,
       ownerCount: building.ownerCount || (building.owner ? 1 : 0),
@@ -1013,6 +1073,9 @@ async function main() {
       licensee: building.condoIndividuals ? "" : building.licensee?.name || "",
       licenseeSlug: licenseeEntity?.slug || "",
       buildingName: building.buildingName,
+      marketingName: building.buildingName,
+      reviewCount: building.reviewCount || 0,
+      houseNumber: houseNumber(building.address),
       units: building.units,
       condoIndividuals: Boolean(building.condoIndividuals),
       individualOwners: building.individualOwners || 0,
@@ -1041,7 +1104,19 @@ async function main() {
       streetSlug: building.streetSlug,
       streetName: building.streetName,
       nearby: [],
+      nearbyTitle: "Nearby on this street",
+      noindex: false,
+      summary: "",
+      score: interestScore({
+        openViolations: building.vOpen,
+        violationTotal: building.violationTotal,
+        units: building.units,
+        reviewCount: building.reviewCount,
+        activeLicense: building.activeLicense,
+      }),
     };
+    record.noindex = isThinPage(record);
+    return record;
   });
 
   const byStreet = new Map();
@@ -1051,18 +1126,21 @@ async function main() {
     byStreet.get(key).push(building);
   }
   for (const building of published) {
-    const peers = byStreet.get(`${building.zip}|${building.streetSlug}`) || [];
-    building.nearby = peers
-      .filter((peer) => peer.slug !== building.slug)
-      .slice(0, 6)
-      .map((peer) => ({
-        slug: peer.slug,
-        address: peer.address,
-        zip: peer.zip,
-        neighborhood: peer.neighborhood,
-        units: peer.units,
-        open: peer.vOpen,
-      }));
+    const peers = (byStreet.get(`${building.zip}|${building.streetSlug}`) || [])
+      .filter((peer) => peer.slug !== building.slug && peer.houseNumber != null && building.houseNumber != null)
+      .map((peer) => ({ peer, distance: Math.abs(peer.houseNumber - building.houseNumber) }))
+      .sort((a, b) => a.distance - b.distance || a.peer.address.localeCompare(b.peer.address));
+    const close = peers.filter((item) => item.distance <= 200 && item.distance > 0);
+    const chosen = close.length >= 2 ? close : peers.filter((item) => item.distance > 0);
+    building.nearbyTitle = close.length >= 2 ? "Nearby on this street" : `Other buildings on ${building.streetName}`;
+    building.nearby = chosen.slice(0, 6).map(({ peer }) => ({
+      slug: peer.slug,
+      address: peer.address,
+      zip: peer.zip,
+      neighborhood: peer.neighborhood,
+      units: peer.units,
+      open: peer.vOpen,
+    }));
   }
 
   const publishedBySlug = new Map(published.map((building) => [building.slug, building]));
@@ -1094,7 +1172,7 @@ async function main() {
       open,
       cards: cardsFor(members).sort((a, b) => b.open - a.open || b.units - a.units || a.address.localeCompare(b.address)),
     };
-  }).filter((neighborhood) => neighborhood.buildings >= config.minBuildingsForNeighborhood);
+  }).filter((neighborhood) => neighborhood.buildings >= (neighborhood.slug === "other" ? 1 : config.minBuildingsForNeighborhood));
 
   function membersForCorridor(slug) {
     if (slug === "university-city") return selected.filter((building) => building.zip === "19104");
@@ -1159,7 +1237,7 @@ async function main() {
     const found = companies.find((company) => company.slug === brand.slug && company.role === "brand");
     return {
       slug: brand.slug,
-      name: brand.name,
+      name: found?.name || brand.name,
       matched: Boolean(found),
       buildings: found?.buildings || 0,
       units: found?.units || 0,
@@ -1172,6 +1250,18 @@ async function main() {
   });
 
   const fetchedAt = new Date().toISOString();
+  const namesPath = path.join(root, "data/building-names.json");
+  const manualNames = fs.existsSync(namesPath) ? JSON.parse(fs.readFileSync(namesPath, "utf8")) : {};
+  for (const building of published) {
+    const manual = manualNames[building.slug];
+    if (manual?.source === "manual" && manual.name) building.marketingName = manual.name;
+    building.summary = buildingSummary(building, fetchedAt);
+  }
+  for (const company of companies) company.summary = portfolioSummary(company.name, company, fetchedAt);
+  for (const owner of owners) owner.summary = portfolioSummary(owner.name, owner, fetchedAt);
+  for (const neighborhood of neighborhoods) neighborhood.summary = portfolioSummary(neighborhood.name, neighborhood, fetchedAt);
+  for (const corridor of corridors) corridor.summary = portfolioSummary(corridor.name, corridor, fetchedAt);
+  const indexableBuildings = published.filter((building) => !building.noindex).length;
   const meta = {
     fetchedAt,
     lookbackStart: lookback,
@@ -1189,6 +1279,8 @@ async function main() {
     skippedAddress: grouped.skippedAddress,
     residentialBuildings: grouped.buildings.length,
     buildingPages: published.length,
+    indexableBuildings,
+    noindexBuildings: published.length - indexableBuildings,
     opaMatchedBuildings: opaMatched,
     violationRows,
     companyPages: companies.length,
@@ -1222,16 +1314,31 @@ async function main() {
   };
 
   const shards = {};
-  function addSearch(type, slug, display, extra = "") {
+  function addSearch(type, slug, display, extra = "", units = 0) {
     const norm = normalizeSearch(extra ? `${display} ${extra}` : display);
     if (!norm || !slug) return;
-    const key = shardFor(norm);
-    if (!shards[key]) shards[key] = [];
-    shards[key].push(extra ? [type, slug, display, extra] : [type, slug, display]);
+    const row = [type, slug, display];
+    if (extra || units) row.push(extra || "");
+    if (units) row.push(units);
+    const keys = new Set(indexShards(norm));
+    keys.add(shardFor(type === "b" ? normalizeSearch(display) : norm));
+    for (const key of keys) {
+      if (!shards[key]) shards[key] = [];
+      shards[key].push(row);
+    }
   }
-  for (const building of published) addSearch("b", building.slug, building.address, sameSideNumbers(building.address).join(" "));
-  for (const company of companies) if (isOrganization(company.name) || company.role === "brand") addSearch("c", company.slug, company.name);
-  for (const owner of owners) if (isOrganization(owner.name)) addSearch("o", owner.slug, owner.name);
+  for (const building of published) {
+    addSearch(
+      "b",
+      building.slug,
+      building.address,
+      [building.leadAddress, building.marketingName, sameSideNumbers(building.address).join(" ")].filter(Boolean).join(" "),
+    );
+  }
+  for (const company of companies) {
+    if (isOrganization(company.name) || company.role === "brand") addSearch("c", company.slug, company.name, "", company.units);
+  }
+  for (const owner of owners) if (isOrganization(owner.name)) addSearch("o", owner.slug, owner.name, "", owner.units);
   const searchDir = path.join(publicDir, "search");
   fs.rmSync(searchDir, { recursive: true, force: true });
   fs.mkdirSync(searchDir, { recursive: true });
@@ -1268,7 +1375,9 @@ async function main() {
   for (let page = 2; page <= companyIndexPages; page += 1) routes.push(`companies/page/${page}/`);
   const ownerIndexPages = Math.max(1, Math.ceil(owners.length / config.listPageSize));
   for (let page = 2; page <= ownerIndexPages; page += 1) routes.push(`owners/page/${page}/`);
-  for (const building of published) routes.push(`building/${building.slug}/`);
+  for (const building of published) {
+    if (!building.noindex) routes.push(`building/${building.slug}/`);
+  }
   for (const company of companies) routes.push(...pagedRoutes(`company/${company.slug}/`, company.cards.length));
   for (const owner of owners) routes.push(...pagedRoutes(`owner/${owner.slug}/`, owner.cards.length));
   for (const neighborhood of neighborhoods) routes.push(...pagedRoutes(`neighborhood/${neighborhood.slug}/`, neighborhood.cards.length));
@@ -1285,7 +1394,20 @@ async function main() {
   fs.writeFileSync(path.join(outDir, "catalog.json"), JSON.stringify({ companies, owners, neighborhoods, corridors, streets, redirects: redirectPages }));
   fs.writeFileSync(path.join(outDir, "meta.json"), JSON.stringify(meta));
   writeSitemaps(routes, fetchedAt.slice(0, 10));
-  writeRobotsAndLlms(meta);
+  writeRobotsAndLlms(meta, published);
+  const names = {};
+  for (const [slug, entry] of Object.entries(manualNames)) {
+    if (entry && entry.source === "manual" && entry.name) names[slug] = entry;
+  }
+  for (const building of published) {
+    if (!building.marketingName || names[building.slug]) continue;
+    names[building.slug] = {
+      name: building.marketingName,
+      source: building.buildingName ? "City license name" : "",
+    };
+  }
+  fs.mkdirSync(path.join(root, "data"), { recursive: true });
+  fs.writeFileSync(path.join(root, "data/building-names.json"), `${JSON.stringify(names, null, 2)}\n`);
 
   const report = {
     licensesRead: meta.licensesRead,

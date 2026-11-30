@@ -4,7 +4,10 @@ import Crumbs from "../../../components/Crumbs.astro";
 import BuildingList from "../../../components/BuildingList.astro";
 import Pager from "../../../components/Pager.astro";
 import catalog from "../../../data/generated/catalog.json";
+import meta from "../../../data/generated/meta.json";
+import { formatDate } from "../../../lib/format.js";
 import { pageCount, slicePage } from "../../../lib/paging.js";
+import { breadcrumbNode, collectionGraph } from "../../../../scripts/lib/schema.mjs";
 
 export function getStaticPaths() {
   const paths = [];
@@ -19,11 +22,36 @@ export function getStaticPaths() {
 const { neighborhood, page, pages } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const items = slicePage(neighborhood.cards, page);
+const dateModified = meta.fetchedAt.slice(0, 10);
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const description = `Page ${page} of published rentals filed under ${neighborhood.name} in Philadelphia.`;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    collectionGraph({
+      name: `${neighborhood.name} rentals`,
+      url: pageUrl,
+      description,
+      dateModified,
+      buildings: items.map((item) => ({
+        address: item.address,
+        url: new URL(`${base}building/${item.slug}/`, Astro.site).href,
+      })),
+    }),
+    breadcrumbNode([
+      { name: "Home", url: new URL(base, Astro.site).href },
+      { name: "Neighborhoods", url: new URL(`${base}neighborhood/`, Astro.site).href },
+      { name: neighborhood.name, url: new URL(`${base}neighborhood/${neighborhood.slug}/`, Astro.site).href },
+      { name: `Page ${page}`, url: pageUrl },
+    ]),
+  ],
+};
 ---
-<Base title={`${neighborhood.name} rentals, page ${page} | Philly Rental Check`} description={`Page ${page} of published licensed rentals filed under ${neighborhood.name} in Philadelphia.`}>
+<Base title={`${neighborhood.name} rentals, page ${page} | Philly Rental Check`} description={description} jsonLd={jsonLd}>
   <div class="wrap">
     <Crumbs items={[{ name: "Neighborhoods", href: `${base}neighborhood/` }, { name: neighborhood.name, href: `${base}neighborhood/${neighborhood.slug}/` }, { name: `Page ${page}` }]} />
     <h1>{neighborhood.name} rentals (page {page})</h1>
+    <p class="updated"><time datetime={meta.fetchedAt.slice(0, 10)}>Updated {formatDate(meta.fetchedAt)}</time></p>
     <BuildingList items={items} />
     <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}neighborhood/${neighborhood.slug}/` : `${base}neighborhood/${neighborhood.slug}/${target}/`)} />
   </div>

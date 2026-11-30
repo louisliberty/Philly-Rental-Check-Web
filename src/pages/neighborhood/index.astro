@@ -1,15 +1,17 @@
 ---
 import Base from "../../layouts/Base.astro";
 import meta from "../../data/generated/meta.json";
-import { formatNumber } from "../../lib/format.js";
+import { formatDate, formatNumber } from "../../lib/format.js";
 const base = import.meta.env.BASE_URL;
 ---
 <Base title="Philadelphia Apartments by Neighborhood | Philly Rental Check" description="Browse published Philadelphia rental buildings by neighborhood. ZIP codes are an approximate boundary for University City, Fishtown, Center City, and the rest of the city.">
   <div class="wrap">
     <h1>Philadelphia neighborhoods</h1>
+    <p class="updated"><time datetime={meta.fetchedAt.slice(0, 10)}>Updated {formatDate(meta.fetchedAt)}</time></p>
     <p class="lede">
       Each building is filed under one ZIP group. The names are familiar neighborhood labels, not official City boundaries.
-      A page is created when at least 8 published buildings fall in that group.
+      A page is created when at least 8 published buildings fall in that group. Addresses with no ZIP are listed under Other Philadelphia ZIP codes.
+      The lists include rental licenses, including licenses that expired in the last five years, plus apartment buildings on the assessment record.
     </p>
     <ul class="cards">
       {meta.neighborhoods.map((item) => (

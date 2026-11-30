@@ -106,6 +106,7 @@ if (input && out) {
               street: streetToken(norm, query),
               rank: rankHit(row[0], norm, query),
               specificity: matchSpecificity(norm, query),
+              units: Number(row[4]) || 0,
               matches: matchesQuery(norm, query),
             };
           })

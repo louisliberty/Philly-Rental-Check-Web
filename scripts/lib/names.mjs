@@ -13,14 +13,50 @@ const REPAIR = {
   philadelph: "Philadelphia",
 };
 
+const PROPERTY_WORD = /\b(park|apartments|apartment|towers|tower|commons|flats|lofts|residences|plaza|court|house|manor|terrace|gardens)\b/i;
+const NOT_A_BUILDING_NAME = /\b(owner|owners|holdings|realty|management|associates|partners|investors|group|llc|lp|inc)\b/i;
+
+/** A license trade name that is a property name, such as "Henry on the Park" or "Alden Park Apartments". */
+export function propertyTradeName(value) {
+  let text = stripAgent(value).replace(/\([^)]*\)/g, " ");
+  text = text.replace(/\b(L3C|L\.L\.C|LLC|L\.P|LP|LLP|INC|CORP|CORPORATION)\b/gi, " ").replace(/\s+/g, " ").trim();
+  if (!text || text.split(" ").length < 2) return "";
+  if (!PROPERTY_WORD.test(text) || NOT_A_BUILDING_NAME.test(text)) return "";
+  return formatOrgName(text);
+}
+
+export function postHubLabel(legalNames, otherNames = []) {
+  const others = (otherNames || []).map((name) => String(name || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (others.some((name) => /\bpost brothers\b/i.test(name))) return "Post Brothers";
+  const counts = new Map();
+  for (const name of legalNames || []) {
+    const text = String(name || "").replace(/\s+/g, " ").trim();
+    if (!text || !/^POST\b/i.test(text)) continue;
+    counts.set(text, (counts.get(text) || 0) + 1);
+  }
+  let best = "";
+  let bestCount = 0;
+  for (const [name, count] of counts) {
+    if (count > bestCount) {
+      best = name;
+      bestCount = count;
+    }
+  }
+  if (/\bpost brothers\b/i.test(best)) return "Post Brothers";
+  if (!best) return "Licensees named POST";
+  return `Licensees named ${formatOrgName(best).replace(/^Post\b/, "POST")}`;
+}
+
 export function isOrganization(value) {
   return ORG.test(String(value || ""));
 }
 
 export function stripAgent(value) {
   return String(value || "")
+    .replace(/\s*\([^)]*\b(?:AGT|AGENT|ATTN|ATTENTION|C\/O)\b[^)]*\)/gi, "")
     .replace(/\s+AGT\s*:?\s*.*$/i, "")
     .replace(/\s*\((?:ATTN|ATTENTION|C\/O|AGENT)[^)]*\)/gi, "")
+    .replace(/\s*\([^)]*$/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -64,6 +100,7 @@ export function formatOrgName(value) {
       if (letters.toUpperCase() === "LL" && CUT_BEFORE.test(wordLetters(words[index - 1] || "").toUpperCase())) return "LLC";
       if (REPAIR[letters.toLowerCase()]) return REPAIR[letters.toLowerCase()];
       if (ACRONYM.has(letters.toUpperCase())) return letters.toUpperCase();
+      if (/[A-Za-z]/.test(letters) && /\d/.test(letters)) return letters.toUpperCase();
       if (SMALL.has(letters.toLowerCase()) && index > 0) return letters.toLowerCase();
       const ordinal = /^(\d+)(st|nd|rd|th)$/i.exec(letters);
       if (ordinal) return `${ordinal[1]}${ordinal[2].toLowerCase()}`;

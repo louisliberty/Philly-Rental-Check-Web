@@ -10,8 +10,8 @@ import meta from "../../data/generated/meta.json";
 import { CATEGORIES } from "../../../scripts/lib/categorize.mjs";
 import { loadReviews, reviewsBySlug, summarizeReviews, RATING_LABELS } from "../../../scripts/lib/reviews.mjs";
 import { buildingGraph } from "../../../scripts/lib/schema.mjs";
-import { buildingDescription, formatDate, formatNumber, reviewFormHref } from "../../lib/format.js";
-import { categoryPhrase, displayViolationTitle, statusLabel, statusTone } from "../../lib/labels.js";
+import { buildingDescription, buildingTitle, formatDate, formatNumber, reviewFormHref } from "../../lib/format.js";
+import { statusTone } from "../../lib/labels.js";
 import { resolveRuntimeConfig } from "../../../site.config.mjs";
 
 export function getStaticPaths() {
@@ -35,10 +35,15 @@ const crumbs = [
     : null,
   { name: building.address, href: "", url: pageUrl },
 ].filter(Boolean);
+const dateModified = meta.fetchedAt.slice(0, 10);
+if (building.ownerSlug) {
+  building.ownerHubUrl = new URL(`${base}${building.ownerSection || "owner"}/${building.ownerSlug}/`, Astro.site).href;
+}
 const jsonLd = buildingGraph({
   building,
   reviews,
   pageUrl,
+  dateModified,
   breadcrumbs: [{ name: "Home", url: `${meta.siteUrl}/` }, ...crumbs.map((item) => ({ name: item.name, url: item.url }))],
 });
 const groups = CATEGORIES.map((category) => ({
@@ -46,54 +51,38 @@ const groups = CATEGORIES.map((category) => ({
   counts: building.vByCat[category] || { open: 0, closed: 0, other: 0 },
   items: building.violations.filter((item) => item.category === category),
 })).filter((group) => group.counts.open + group.counts.closed + group.counts.other > 0);
-const today = meta.fetchedAt.slice(0, 10);
-const title = `${building.address}, Philadelphia, PA – Tenant Reviews, Violations & Landlord Info`;
+const today = dateModified;
+const title = buildingTitle(building);
 const buildingReviewHref = reviewFormHref(runtime.reviewFormUrl, {
   address: building.zip ? `${building.address}, Philadelphia, PA ${building.zip}` : `${building.address}, Philadelphia, PA`,
   slug: building.slug,
 });
-const topCategories = Object.entries(building.vByCat || {})
-  .filter(([, counts]) => counts.open > 0)
-  .sort((a, b) => b[1].open - a[1].open)
-  .slice(0, 3);
-const licenseLabel = building.activeLicense === false ? "No active rental license" : building.licenses[0]?.status || "Not listed";
 ---
-<Base title={title} description={buildingDescription(building)} jsonLd={jsonLd} reviewDockHref={buildingReviewHref} headerReviewHref={buildingReviewHref}>
+<Base title={title} description={buildingDescription(building)} jsonLd={jsonLd} reviewDockHref={buildingReviewHref} headerReviewHref={buildingReviewHref} headerRatePlain={true} robots={building.noindex ? "noindex,follow" : "index,follow"}>
   <div class="wrap">
     <Crumbs items={crumbs} />
     <div class="address-head">
       <div>
         <p class="sub">{building.neighborhood}{building.zip ? ` · ${building.zip}` : ""} · Philadelphia, PA</p>
-        <h1>{building.address}</h1>
+        <h1>{building.leadAddress || building.address}</h1>
+        {building.rangeAddress && <p class="range-sub">{building.address}</p>}
+        {building.marketingName && <p class="lede">{building.marketingName}</p>}
+        <p class="updated"><time datetime={dateModified}>Updated {formatDate(dateModified)}</time></p>
         {building.activeLicense === false && (
           <p class="banner">
             The City shows no active rental license for this address.
             {building.lastLicenseExpires ? ` Last license expired ${formatDate(building.lastLicenseExpires)}.` : ""}
           </p>
         )}
-        {building.buildingName && <p class="lede">Building name on the license: {building.buildingName}</p>}
       </div>
-      <span>
-        <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
-        <span class="review-note">Review your place → unlock every Philly review.</span>
-      </span>
     </div>
     <section class="panel summary-box" aria-label="Building summary">
-      <p><strong>{building.vOpen} open {building.vOpen === 1 ? "violation" : "violations"}</strong>
-        {topCategories.length ? ` · ${topCategories.map(([name, counts]) => `${counts.open} ${categoryPhrase(name)}`).join(" · ")}` : ""}
-      </p>
+      <p>{building.summary}</p>
       <p class="card-meta">
-        {building.latestViolation ? `Most recent violation ${formatDate(building.latestViolation)}. ` : ""}
-        {building.activeLicense === false ? "No active rental license. " : `License ${licenseLabel}. `}
         {reviews.length} verified {reviews.length === 1 ? "review" : "reviews"}.
         <a href="#reviews">Jump to reviews</a>
       </p>
     </section>
-    <div class="pills">
-      <span class="pill">{building.units} {building.activeLicense === false ? `unit${building.units === 1 ? "" : "s"} on the city record` : `licensed ${building.units === 1 ? "unit" : "units"}`}</span>
-      <span class:list={["pill", building.vOpen > 0 ? "open" : "closed"]}>{building.vOpen} open violation{building.vOpen === 1 ? "" : "s"}</span>
-      <span class="pill">{building.licenseCount} rental {building.licenseCount === 1 ? "license" : "licenses"}</span>
-    </div>
 
     <section class="panel">
       <h2>Landlord, license, and building</h2>
@@ -265,7 +254,7 @@ const licenseLabel = building.activeLicense === false ? "No active rental licens
 
     {building.nearby.length > 0 && (
       <section class="section">
-        <h2>Nearby on this street</h2>
+        <h2>{building.nearbyTitle || "Nearby on this street"}</h2>
         <BuildingList items={building.nearby} />
       </section>
     )}
@@ -275,10 +264,6 @@ const licenseLabel = building.activeLicense === false ? "No active rental licens
     <section class="section review-end">
       <h2>Lived here?</h2>
       <p>The license, owner, and violation records above stay on this page either way. A review is a separate tenant opinion, published only after proof of tenancy is checked.</p>
-      <p class="cta">
-        <a class="button review-cta" href={buildingReviewHref} rel="noopener noreferrer">Lived here? Review this building</a>
-        <span class="review-note">Review your place → unlock every Philly review.</span>
-      </p>
     </section>
   </div>
 </Base>

@@ -123,6 +123,7 @@ export function extractContactOrg(contact) {
 export function extractBuildingName(businessName) {
   const match = String(businessName || "").match(/\(([^)]+)\)\s*$/);
   if (!match) return null;
+  if (/\b(AGT|AGENT|ATTN|ATTENTION)\b/i.test(match[1])) return null;
   const inner = match[1].trim();
   if (inner.length < 4 || inner.length > 70) return null;
   if (looksLikeOrg(inner)) return null;

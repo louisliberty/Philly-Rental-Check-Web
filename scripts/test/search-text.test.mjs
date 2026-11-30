@@ -9,8 +9,9 @@ import {
   selectResults,
   shardFor,
 } from "../../public/search-normalize.js";
+import { addressQuery } from "../../public/search-normalize.js";
 import { sameSideNumbers } from "../lib/address.mjs";
-import { completeOrgName, formatOrgName, presentOrganization } from "../lib/names.mjs";
+import { completeOrgName, formatOrgName, postHubLabel, presentOrganization, propertyTradeName } from "../lib/names.mjs";
 import aliases from "../../data/entity-aliases.json" with { type: "json" };
 
 const queries = [
@@ -56,7 +57,7 @@ test("partial street names match by prefix and a bare house number asks for the 
   assert.equal(matchesQuery(locust, normalizeSearch("15 locust")), false);
   assert.equal(rankHit("b", locust, normalizeSearch("1500 locust")), 1);
   assert.equal(rankHit("b", locust, normalizeSearch("1504 locust st")), 1);
-  assert.equal(rankHit("b", locust, normalizeSearch("1500 loc")), 2);
+  assert.equal(rankHit("b", locust, normalizeSearch("1500 loc")), 1);
   assert.equal(numberOnlyQuery(normalizeSearch("1500")), true);
   assert.equal(numberOnlyQuery(normalizeSearch("1500 loc")), false);
   assert.equal(shardFor(normalizeSearch("1500")), "0");
@@ -65,6 +66,17 @@ test("partial street names match by prefix and a bare house number asks for the 
   assert.equal(emptyOutcome(normalizeSearch("1500"), 0), "keep-typing");
   assert.equal(emptyOutcome(normalizeSearch("1500"), 7), "results");
   assert.equal(emptyOutcome(normalizeSearch("1500 zzz"), 0), "missing");
+  assert.equal(addressQuery(normalizeSearch("1500 loc")), true);
+  assert.equal(addressQuery(normalizeSearch("PMC")), false);
+  const hubs = selectResults(
+    [
+      { label: "PMC Property Group", street: "pmc", rank: rankHit("c", normalizeSearch("PMC Property Group"), "pmc"), units: 1200, specificity: 10 },
+      { label: "Another PMC LLC", street: "pmc", rank: rankHit("c", normalizeSearch("Another PMC LLC"), "pmc"), units: 40, specificity: 8 },
+      { label: "100 Pmc St", street: "pmc", rank: rankHit("b", normalizeSearch("100 Pmc St"), "pmc"), units: 4, specificity: 6 },
+    ],
+    3,
+  ).map((item) => item.label);
+  assert.equal(hubs[0], "PMC Property Group");
   const picked = selectResults(
     [
       { label: "10 Wallace St", street: "wallace", rank: 2, specificity: 7 },
@@ -80,6 +92,17 @@ test("organization names keep acronyms and drop the agent", () => {
   assert.equal(formatOrgName("THE SALVATION ARMY"), "The Salvation Army");
   assert.equal(formatOrgName("PARK BRADFORD APARTMENTS LP AGT: PAUL COHEN"), "Park Bradford Apartments LP");
   assert.equal(formatOrgName("UNIVERSITY OF PENN"), "University of Penn");
+  assert.equal(formatOrgName("L3C ALDEN PARK APARTMENTS LLC"), "L3C Alden Park Apartments LLC");
+  assert.equal(propertyTradeName("HENRY ON THE PARK LLC"), "Henry on the Park");
+  assert.equal(propertyTradeName("CARLYLE PHILADELPHIA APARTMENTS LLC (JEFF DAVIDSON AGT)"), "Carlyle Philadelphia Apartments");
+  assert.equal(propertyTradeName("1500 LOCUST OWNER LLC"), "");
+  assert.equal(postHubLabel(["POST GOLDTEX LP", "POST GOLDTEX LP", "Post Brothers"]), "Licensees named POST Goldtex LP");
+  assert.equal(postHubLabel(["Post Brothers", "Post Brothers"]), "Post Brothers");
+  assert.equal(
+    postHubLabel(["KRE MREG CITY AVE OWNER LLC", "POST PRESIDENTIAL PROPERTY OWNER LLC"]),
+    "Licensees named POST Presidential Property Owner LLC",
+  );
+  assert.equal(postHubLabel(["POST GOLDTEX LP"], ["Post Brothers"]), "Post Brothers");
   assert.equal(formatOrgName("CAMPUS REALTY PROPERT III LP"), "Campus Realty Property III LP");
   assert.equal(formatOrgName("SALVATION ARMY PHILADELPH"), "Salvation Army Philadelphia");
   assert.equal(formatOrgName("HENRIDGE PROPERTIES L P"), "Henridge Properties LP");

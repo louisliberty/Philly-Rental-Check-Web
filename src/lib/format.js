@@ -44,10 +44,14 @@ export function truncate(value, max) {
   return `${text.slice(0, max - 1).trim()}…`;
 }
 
+export function buildingTitle(building) {
+  const place = building.rangeAddress
+    ? `${building.leadAddress} (${building.address})`
+    : building.address;
+  const tail = `${place}, Philadelphia, PA – Violations, License & Tenant Reviews`;
+  return building.marketingName ? `${building.marketingName} – ${tail}` : tail;
+}
+
 export function buildingDescription(building) {
-  const owner = truncate(building.owner || "not matched on OPA", 48);
-  return truncate(
-    `${building.address}, Philadelphia, PA. Owner: ${owner}. ${building.units} ${building.activeLicense === false ? "units on the city record" : `licensed unit${building.units === 1 ? "" : "s"}`}. ${building.vOpen} open L&I violation${building.vOpen === 1 ? "" : "s"}. ${building.neighborhood}.`,
-    180,
-  );
+  return truncate(building.summary || `${building.address}, Philadelphia, PA.`, 155);
 }

@@ -84,6 +84,7 @@ test("parenthetical people are not companies; apartment nicknames are kept", () 
   assert.equal(extractParenthetical("POST GOLDTEX LP (MICHAEL PESTRONK)"), null);
   assert.equal(extractParenthetical("SHAWN THOMAS (OCF REALTY LLC)"), "OCF REALTY LLC");
   assert.equal(extractBuildingName("POST 4701 PINE STREET LP (GARDEN COURT APARTMENTS)"), "Garden Court Apartments");
+  assert.equal(extractBuildingName("SPRUCE RUN HOMES LLC (WESLEY HALL-THE LORDS WAY AGT)"), null);
   const manager = detectManager({
     legalname: "30 North 23rd street Associates LLC",
     business_name: "30 North 23rd street Associates LLC (PMC Property Group)",
@@ -187,7 +188,7 @@ test("page cap keeps brand and multi-unit buildings ahead of plain one-unit rent
     { slug: "open", units: 1, openViolations: 3, brandMatch: false, inStudentCorridor: false, force: false },
   ];
   const picked = selectBuildings(buildings, 3).map((building) => building.slug);
-  assert.deepEqual(picked, ["brand", "apt", "open"]);
+  assert.deepEqual(picked, ["open", "apt", "brand"]);
   const quiet = [
     { slug: "active-small", units: 1, openViolations: 0, brandMatch: false, inStudentCorridor: false, force: false, activeLicense: true },
     { slug: "expired", units: 1, openViolations: 0, brandMatch: false, inStudentCorridor: false, force: false, activeLicense: false },

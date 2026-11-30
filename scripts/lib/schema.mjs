@@ -44,12 +44,13 @@ export function homeGraph({ siteUrl, searchUrl, description }) {
  * ApartmentComplex when the license records 3 or more units, otherwise Place.
  * AggregateRating is added only when verified reviews were passed in.
  */
-export function buildingGraph({ building, reviews, pageUrl, breadcrumbs }) {
+export function buildingGraph({ building, reviews, pageUrl, breadcrumbs, dateModified }) {
   const summary = summarizeReviews(reviews);
   const place = {
     "@type": building.units >= 3 ? "ApartmentComplex" : "Place",
-    name: building.address,
+    name: building.leadAddress || building.address,
     url: pageUrl,
+    dateModified,
     address: {
       "@type": "PostalAddress",
       streetAddress: building.address,
@@ -59,6 +60,24 @@ export function buildingGraph({ building, reviews, pageUrl, breadcrumbs }) {
       addressCountry: "US",
     },
   };
+  if (building.marketingName) place.alternateName = building.marketingName;
+  if (building.units) {
+    place.numberOfAccommodationUnits = { "@type": "QuantitativeValue", value: building.units };
+  }
+  if (building.yearBuilt) {
+    const year = Number(building.yearBuilt);
+    place.yearBuilt = Number.isFinite(year) ? year : building.yearBuilt;
+  }
+  if (building.lat && building.lng) {
+    place.geo = { "@type": "GeoCoordinates", latitude: building.lat, longitude: building.lng };
+  }
+  if (building.owner && building.ownerSlug) {
+    place.landlord = {
+      "@type": "Organization",
+      name: building.owner,
+      url: building.ownerHubUrl || undefined,
+    };
+  }
   if (summary) {
     place.aggregateRating = {
       "@type": "AggregateRating",
@@ -88,6 +107,45 @@ export function buildingGraph({ building, reviews, pageUrl, breadcrumbs }) {
   return {
     "@context": "https://schema.org",
     "@graph": [place, breadcrumbNode(breadcrumbs)],
+  };
+}
+
+export function organizationGraph({ name, url, description, dateModified, buildings = [] }) {
+  return {
+    "@type": "Organization",
+    name,
+    url,
+    description,
+    dateModified,
+    areaServed: { "@type": "City", name: "Philadelphia" },
+    subjectOf: {
+      "@type": "ItemList",
+      itemListElement: buildings.slice(0, 50).map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.address,
+        url: item.url,
+      })),
+    },
+  };
+}
+
+export function collectionGraph({ name, url, description, dateModified, buildings = [] }) {
+  return {
+    "@type": "CollectionPage",
+    name,
+    url,
+    description,
+    dateModified,
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: buildings.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.address,
+        url: item.url,
+      })),
+    },
   };
 }
 

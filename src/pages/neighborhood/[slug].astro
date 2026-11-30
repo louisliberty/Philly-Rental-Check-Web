@@ -6,7 +6,9 @@ import Pager from "../../components/Pager.astro";
 import catalog from "../../data/generated/catalog.json";
 import { pageCount, slicePage } from "../../lib/paging.js";
 import { formatNumber } from "../../lib/format.js";
-import { breadcrumbNode } from "../../../scripts/lib/schema.mjs";
+import meta from "../../data/generated/meta.json";
+import { formatDate } from "../../lib/format.js";
+import { breadcrumbNode, collectionGraph } from "../../../scripts/lib/schema.mjs";
 
 export function getStaticPaths() {
   return catalog.neighborhoods.map((neighborhood) => ({
@@ -17,11 +19,22 @@ export function getStaticPaths() {
 const { neighborhood, page, pages } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const items = slicePage(neighborhood.cards, page);
-const description = `${neighborhood.name} rental buildings in Philadelphia: ${neighborhood.buildings} published licensed addresses, ${neighborhood.units} units, and ${neighborhood.open} open L&I violations. ZIP codes ${neighborhood.zips.join(", ") || "vary"}.`;
+const description = neighborhood.summary || `${neighborhood.name} rental buildings in Philadelphia.`;
 const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const dateModified = meta.fetchedAt.slice(0, 10);
 const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
+    collectionGraph({
+      name: neighborhood.name,
+      url: pageUrl,
+      description,
+      dateModified,
+      buildings: items.map((item) => ({
+        address: item.address,
+        url: new URL(`${base}building/${item.slug}/`, Astro.site).href,
+      })),
+    }),
     breadcrumbNode([
       { name: "Home", url: new URL(import.meta.env.BASE_URL, Astro.site).href },
       { name: "Neighborhoods", url: new URL(`${base}neighborhood/`, Astro.site).href },
@@ -34,10 +47,11 @@ const jsonLd = {
   <div class="wrap">
     <Crumbs items={[{ name: "Neighborhoods", href: `${base}neighborhood/` }, { name: neighborhood.name }]} />
     <h1>{neighborhood.name} rentals</h1>
+    <p class="updated"><time datetime={dateModified}>Updated {formatDate(dateModified)}</time></p>
     <p class="lede">
-      Published buildings with an active Philadelphia rental license
-      {neighborhood.zips.length ? ` in ZIP ${neighborhood.zips.join(", ")}` : ""}.
-      This ZIP group is labeled {neighborhood.name}. It is not a survey of every apartment, and it is not a neighborhood rating.
+      {neighborhood.summary}
+      This ZIP group is labeled {neighborhood.name}. It includes rental licenses and apartment buildings on the assessment record, including licenses that expired in the last five years.
+      It is not a survey of every apartment, and it is not a neighborhood rating.
     </p>
     <div class="stats">
       <div class="stat"><b>{formatNumber(neighborhood.buildings)}</b><span>buildings</span></div>

@@ -117,7 +117,7 @@ export const CORRIDORS = [
     h1: "Off-Campus Housing in University City",
     title: "University City & Penn Off-Campus Apartments | Licenses & Violations",
     description:
-      "Off campus housing near Penn and University City apartments: active Philadelphia rental licenses, owners, and L&I violations for published buildings in ZIP 19104.",
+      "Rental buildings near Penn in University City (ZIP 19104): license status, owners, and open L&I violations.",
     zips: ["19104"],
   },
   {
@@ -126,7 +126,7 @@ export const CORRIDORS = [
     h1: "Drexel Off-Campus Housing in University City",
     title: "Drexel Off-Campus Housing | University City Licenses & Violations",
     description:
-      "Licensed rentals on Powelton, Mantua, Market, Lancaster, and nearby streets in ZIP 19104, the area Drexel students usually search. Other University City buildings are on the Penn and University City page.",
+      "Rental buildings near Drexel in University City: license status, owners, and open L&I violations.",
     zips: ["19104"],
   },
   {
@@ -135,7 +135,7 @@ export const CORRIDORS = [
     h1: "Off-Campus Housing Near Temple",
     title: "Off Campus Housing Temple | Licensed Rentals & L&I Violations",
     description:
-      "Off campus housing Temple reviews start with the public record. Active rental licenses, owners, and L&I violations for published buildings in ZIPs 19122, 19121, and 19133.",
+      "Rental buildings near Temple (ZIPs 19121, 19122, 19133): license status, owners, and open L&I violations.",
     zips: ["19122", "19121", "19133"],
   },
 ];

@@ -3,7 +3,10 @@ import Base from "../../../../layouts/Base.astro";
 import BuildingList from "../../../../components/BuildingList.astro";
 import Pager from "../../../../components/Pager.astro";
 import catalog from "../../../../data/generated/catalog.json";
+import meta from "../../../../data/generated/meta.json";
+import { formatDate } from "../../../../lib/format.js";
 import { pageCount, slicePage } from "../../../../lib/paging.js";
+import { breadcrumbNode, collectionGraph } from "../../../../../scripts/lib/schema.mjs";
 
 export function getStaticPaths() {
   const paths = [];
@@ -18,10 +21,35 @@ export function getStaticPaths() {
 const { corridor, page, pages } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const items = slicePage(corridor.cards, page);
+const dateModified = meta.fetchedAt.slice(0, 10);
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const description = `Page ${page} of published rentals for ${corridor.name}.`;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    collectionGraph({
+      name: corridor.h1,
+      url: pageUrl,
+      description,
+      dateModified,
+      buildings: items.map((item) => ({
+        address: item.address,
+        url: new URL(`${base}building/${item.slug}/`, Astro.site).href,
+      })),
+    }),
+    breadcrumbNode([
+      { name: "Home", url: new URL(base, Astro.site).href },
+      { name: "Students", url: new URL(`${base}student/`, Astro.site).href },
+      { name: corridor.name, url: new URL(`${base}student/${corridor.slug}/`, Astro.site).href },
+      { name: `Page ${page}`, url: pageUrl },
+    ]),
+  ],
+};
 ---
-<Base title={`${corridor.h1} (page ${page}) | Philly Rental Check`} description={`Page ${page} of published licensed rentals for ${corridor.name}.`}>
+<Base title={`${corridor.h1} (page ${page}) | Philly Rental Check`} description={description} jsonLd={jsonLd}>
   <div class="wrap">
     <h1>{corridor.h1} (page {page})</h1>
+    <p class="updated"><time datetime={dateModified}>Updated {formatDate(dateModified)}</time></p>
     <p><a href={`${base}student/${corridor.slug}/`}>Back to {corridor.name}</a></p>
     <BuildingList items={items} />
     <Pager page={page} pages={pages} hrefFor={(target) => (target <= 1 ? `${base}student/${corridor.slug}/` : `${base}student/${corridor.slug}/list/${target}/`)} />

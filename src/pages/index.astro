@@ -22,11 +22,11 @@ const featured = meta.neighborhoods.filter((item) => item.featured);
     <SearchBox />
     <p class="lede">Look up any Philly rental before you sign: who owns it, whether it's licensed, and every open L&I violation. Reviews come only from verified tenants.</p>
     <div class="stats">
-      <div class="stat"><b>{formatNumber(meta.buildingPages)}</b><span>building pages in this build</span></div>
-      <div class="stat"><b>{formatNumber(meta.licensesRead)}</b><span>active rental licenses read</span></div>
+      <div class="stat"><b>{formatNumber(meta.buildingPages)}</b><span>Philly buildings with a page</span></div>
+      <div class="stat"><b>{formatNumber((meta.licensesRead || 0) + (meta.inactiveLicensesRead || 0))}</b><span>rental licenses checked</span></div>
       <div class="stat"><b>{formatNumber(openTotal)}</b><span>open violations on published buildings</span></div>
     </div>
-    <p class="sub">Counts are from this build of City data, not a citywide grade. The page cap is documented on <a href={`${base}about/`}>About</a>.</p>
+      <p class="sub">Counts are from the current City data, not a citywide grade. The page cap is documented on <a href={`${base}about/`}>About</a>.</p>
 
     <section class="section">
       <h2>Largest Philadelphia Rental Portfolios and Most Open Violations per Unit</h2>
@@ -53,7 +53,7 @@ const featured = meta.neighborhoods.filter((item) => item.featured);
           <h3>Most open L&amp;I violations per unit (public record)</h3>
           <p class="sub">Only portfolios with at least 2 buildings and 30 licensed units. The ratio is a public-record count.</p>
           {meta.rankings.highestOpenPerUnit.length === 0 ? (
-            <p>No matched company in this build meets the minimum size.</p>
+            <p>No matched company meets the minimum size.</p>
           ) : (
             <ol class="rank">
               {meta.rankings.highestOpenPerUnit.map((item) => (

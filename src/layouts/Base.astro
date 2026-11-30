@@ -13,11 +13,16 @@ const {
   robots = "index,follow",
   reviewDockHref = "",
   headerReviewHref = "",
+  headerRatePlain = false,
 } = Astro.props;
 const rateHref = headerReviewHref || runtime.reviewFormUrl;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL("og-image.png", `${runtime.siteUrl}/`);
-const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
+let json = "";
+if (jsonLd) {
+  json = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
+  JSON.parse(json.replace(/\\u003c/g, "<"));
+}
 const base = import.meta.env.BASE_URL;
 ---
 <!doctype html>
@@ -66,8 +71,8 @@ const base = import.meta.env.BASE_URL;
           </nav>
         </div>
         <span class="rate-block">
-          <a class="rate-link" href={rateHref} rel="noopener noreferrer">Rate your building</a>
-          <span class="review-note">Review your place → unlock every Philly review.</span>
+          <a class:list={["rate-link", headerRatePlain && "plain"]} href={rateHref} rel="noopener noreferrer">Rate your building</a>
+          {!headerRatePlain && <span class="review-note">Review your place → unlock every Philly review.</span>}
         </span>
       </div>
     </header>
@@ -97,7 +102,6 @@ const base = import.meta.env.BASE_URL;
     {reviewDockHref && (
       <div class="review-dock">
         <a class="button review-cta" href={reviewDockHref} rel="noopener noreferrer">Lived here? Review this building</a>
-        <span class="review-note">Review your place → unlock every Philly review.</span>
       </div>
     )}
     <script is:inline>

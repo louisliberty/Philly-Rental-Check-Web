@@ -1,14 +1,16 @@
 ---
 import Base from "../../layouts/Base.astro";
 import meta from "../../data/generated/meta.json";
-import { formatNumber } from "../../lib/format.js";
+import { formatDate, formatNumber } from "../../lib/format.js";
 const base = import.meta.env.BASE_URL;
 ---
-<Base title="Philadelphia Student Housing Records | Penn, Drexel, Temple" description="Off-campus housing records near Penn, Drexel, and Temple: active rental licenses, owners, and L&I violations for published buildings. Not a rating site.">
+<Base title="Philadelphia Student Housing Records | Penn, Drexel, Temple" description="Off-campus housing records near Penn, Drexel, and Temple: rental licenses, including licenses that expired in the last five years, plus apartment buildings on the assessment record. Not a rating site.">
   <div class="wrap">
     <h1>Student housing corridors</h1>
+    <p class="updated"><time datetime={meta.fetchedAt.slice(0, 10)}>Updated {formatDate(meta.fetchedAt)}</time></p>
     <p class="lede">
-      These landing pages collect licensed rentals in the ZIP codes students search: University City for Penn and Drexel, and 19122, 19121, and 19133 for Temple.
+      These landing pages collect rental buildings in the ZIP codes students search: University City for Penn and Drexel, and 19122, 19121, and 19133 for Temple.
+      The lists include rental licenses, including licenses that expired in the last five years, plus apartment buildings on the assessment record.
       They are not campus housing offices and they do not rank landlords.
     </p>
     <ul class="cards">

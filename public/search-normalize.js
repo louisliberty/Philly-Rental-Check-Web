@@ -130,7 +130,13 @@ export function streetToken(entryNorm, queryNorm) {
 export function selectResults(items, limit = 12) {
   const sorted = items
     .slice()
-    .sort((a, b) => a.rank - b.rank || b.specificity - a.specificity || String(a.label).localeCompare(String(b.label)));
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (b.units || 0) - (a.units || 0) ||
+        b.specificity - a.specificity ||
+        String(a.label).localeCompare(String(b.label)),
+    );
   const chosen = sorted.filter((item) => item.rank <= 1).slice(0, limit);
   if (chosen.length >= limit) return chosen;
   const groups = new Map();
@@ -177,12 +183,18 @@ export function shardFor(norm) {
   return /[a-z]/.test(letter) ? letter : "0";
 }
 
+export function addressQuery(queryNorm) {
+  return /^\d/.test(String(queryNorm || "").trim());
+}
+
 export function rankHit(type, entryNorm, queryNorm) {
-  if (type === "b" && (entryNorm === queryNorm || entryNorm.startsWith(`${queryNorm} `))) return 0;
-  if (type === "b" && rangeAddressHit(entryNorm, queryNorm)) return 1;
-  if (type === "b" && matchesQuery(entryNorm, queryNorm)) return 2;
-  if (type === "c" || type === "o") return 3;
-  return 4;
+  const named = !addressQuery(queryNorm);
+  if (named && (type === "c" || type === "o") && matchesQuery(entryNorm, queryNorm)) return 0;
+  if (type === "b" && (entryNorm === queryNorm || entryNorm.startsWith(`${queryNorm} `))) return named ? 1 : 0;
+  if (type === "b" && rangeAddressHit(entryNorm, queryNorm)) return named ? 2 : 1;
+  if (type === "b" && matchesQuery(entryNorm, queryNorm)) return named ? 3 : 2;
+  if (type === "c" || type === "o") return named ? 4 : 3;
+  return 5;
 }
 
 /** Higher when a query token uses more of the indexed word, so "locust" beats "lo". */
@@ -210,5 +222,22 @@ function rangeAddressHit(entryNorm, queryNorm) {
   if (!queryNumber || !entryRange) return false;
   const number = Number(queryNumber);
   if (!numberInHouseRange(number, entryRange)) return false;
-  return query.filter((token) => !/^\d+$/.test(token)).every((token) => entry.some((part) => tokenCovers(part, token)));
+  return query.every((token, index) => {
+    if (/^\d+$/.test(token)) return entry.some((part) => tokenCovers(part, token, prefixAllowed(token, index, query.length)));
+    return entry.some((part) => tokenCovers(part, token, prefixAllowed(token, index, query.length)));
+  });
+}
+
+const INDEX_SKIP = new Set(["of", "the", "and", "for", "to", "at", "in", "on", "by", ...SHARD_SKIP]);
+
+/** Shards that should hold this text so a query for any significant word can load it. */
+export function indexShards(norm) {
+  const keys = new Set();
+  const words = String(norm || "").split(" ").filter(Boolean);
+  for (const word of words) {
+    if (!/^[a-z]/.test(word) || word.length < 3 || INDEX_SKIP.has(word)) continue;
+    keys.add(word[0]);
+  }
+  if (!keys.size) keys.add(shardFor(norm));
+  return [...keys];
 }

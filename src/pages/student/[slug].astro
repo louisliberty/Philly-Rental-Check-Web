@@ -5,7 +5,9 @@ import BuildingList from "../../components/BuildingList.astro";
 import Pager from "../../components/Pager.astro";
 import catalog from "../../data/generated/catalog.json";
 import { pageCount, slicePage } from "../../lib/paging.js";
-import { formatNumber } from "../../lib/format.js";
+import meta from "../../data/generated/meta.json";
+import { formatDate, formatNumber } from "../../lib/format.js";
+import { breadcrumbNode, collectionGraph } from "../../../scripts/lib/schema.mjs";
 
 export function getStaticPaths() {
   return catalog.corridors.map((corridor) => ({
@@ -16,12 +18,41 @@ export function getStaticPaths() {
 const { corridor, page, pages } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const items = slicePage(corridor.cards, page);
+const dateModified = meta.fetchedAt.slice(0, 10);
+const intros = {
+  temple: "Rental buildings near Temple (ZIPs 19121, 19122, 19133): license status, owners, and open L&I violations.",
+  drexel: "Rental buildings near Drexel in University City: license status, owners, and open L&I violations.",
+  "university-city": "Rental buildings near Penn in University City (ZIP 19104): license status, owners, and open L&I violations.",
+};
+const intro = intros[corridor.slug] || corridor.summary;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    collectionGraph({
+      name: corridor.h1,
+      url: pageUrl,
+      description: intro,
+      dateModified,
+      buildings: items.map((item) => ({
+        address: item.address,
+        url: new URL(`${base}building/${item.slug}/`, Astro.site).href,
+      })),
+    }),
+    breadcrumbNode([
+      { name: "Home", url: new URL(base, Astro.site).href },
+      { name: "Students", url: new URL(`${base}student/`, Astro.site).href },
+      { name: corridor.name, url: pageUrl },
+    ]),
+  ],
+};
 ---
-<Base title={corridor.title} description={corridor.description}>
+<Base title={corridor.title} description={intro} jsonLd={jsonLd}>
   <div class="wrap">
     <Crumbs items={[{ name: "Students", href: `${base}student/` }, { name: corridor.name }]} />
     <h1>{corridor.h1}</h1>
-    <p class="lede">{corridor.description}</p>
+    <p class="updated"><time datetime={dateModified}>Updated {formatDate(dateModified)}</time></p>
+    <p class="lede">{intro}</p>
     {corridor.slug === "drexel" && (
       <p>Drexel and Penn share ZIP 19104. This page keeps streets such as Lancaster, Powelton, Market, Hamilton, and the numbered streets in Powelton and Mantua. The rest of ZIP 19104 is on the <a href={`${base}student/university-city/`}>University City page</a>.</p>
     )}

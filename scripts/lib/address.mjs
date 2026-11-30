@@ -88,6 +88,19 @@ export function slugify(value) {
     .replace(/^-|-$/g, "");
 }
 
+/** First house number plus the street, for a range such as 1500-14 Locust St → 1500 Locust St. */
+export function addressLead(address) {
+  const parts = String(address || "").split(" ").filter(Boolean);
+  const range = /^(\d+)-\d+$/.exec(parts[0] || "");
+  if (!range) return { lead: String(address || ""), range: "" };
+  return { lead: [range[1], ...parts.slice(1)].join(" "), range: String(address || "") };
+}
+
+export function houseNumber(address) {
+  const match = String(address || "").match(/^(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
 export function slugifyAddress(raw) {
   return slugify(normalizeAddressKey(raw));
 }

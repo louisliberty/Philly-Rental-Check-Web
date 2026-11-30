@@ -28,7 +28,7 @@ const rows = Object.entries(meta.categoryCounts);
       Last inspection is <code>mostrecentinvestigation</code>. A separate inspections feed is not merged in, because this row already carries the case status and the latest inspection timestamp.
     </p>
     <h2>Categories</h2>
-    <p>Grouping is done in code from the number and the title. Among buildings published in this build:</p>
+    <p>Grouping is done in code from the number and the title. Among published buildings:</p>
     <ul>
       {rows.map(([name, counts]) => (
         <li>{name}: {formatNumber(counts.open)} open, {formatNumber(counts.closed)} closed, {formatNumber(counts.other)} other</li>
