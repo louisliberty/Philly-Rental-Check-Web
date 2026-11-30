@@ -232,9 +232,19 @@ const licenseLabel = building.activeLicense === false ? "No active rental licens
             ))}
           </ul>
           {reviews.map((review) => (
-            <article class="panel" style="margin-top:0.7rem">
+            <article class="panel review-card">
               <p>{review.text}</p>
-              <p class="card-meta">Tenancy {review.tenancyStart}{review.tenancyEnd ? ` to ${review.tenancyEnd}` : " to present"}{review.published ? ` · published ${review.published}` : ""} · verified</p>
+              <ul class="review-scores">
+                {Object.entries(review.ratings).map(([key, value]) => (
+                  <li>{RATING_LABELS[key]}: {value} out of 5</li>
+                ))}
+              </ul>
+              <p class="card-meta">
+                Tenancy {review.tenancyStart}{review.tenancyEnd ? ` to ${review.tenancyEnd}` : " to present"}
+                {review.submittedAt ? ` · submitted ${review.submittedAt}` : ""}
+                {review.published ? ` · approved ${review.published}` : ""}
+                · verified tenant review
+              </p>
             </article>
           ))}
           <p class="cta">

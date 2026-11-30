@@ -176,6 +176,9 @@ h3 { font-size: 1.25rem; margin: 0 0 0.35rem; }
 .links { display: flex; flex-wrap: wrap; gap: 0.45rem 0.8rem; padding: 0; margin: 0.4rem 0 0; list-style: none; }
 .links a { display: inline-block; padding: 0.25rem 0; }
 .cta { margin-top: 0.6rem; }
+.review-card { margin-top: 0.8rem; }
+.review-scores { display: grid; grid-template-columns: 1fr; gap: 0.15rem 1rem; margin: 0.4rem 0; padding-left: 1.1rem; }
+@media (min-width: 700px) { .review-scores { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 768px) {
   .header-row { padding: 0.4rem 0; gap: 0.35rem 0.75rem; }
   .brand small { display: none; }
