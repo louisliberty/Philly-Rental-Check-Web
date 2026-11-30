@@ -17,7 +17,9 @@ The nightly job is `.github/workflows/pages.yml`. It runs on every push to `main
 
 ## Custom domain
 
-1. Set `customDomain` in `site.config.mjs` to the bare hostname (`phillyrentalcheck.com`), or set the Actions variable `CUSTOM_DOMAIN` to that hostname.
+`CNAME.example` is a placeholder and is not used by GitHub Pages. Canonical URLs, the sitemap, and `robots.txt` all use `SITE_URL` from `site.config.mjs` (or the `SITE_URL` environment variable).
+
+1. Set `customDomain` in `site.config.mjs` to the bare hostname (`phillyrentalcheck.com`), or set the Actions variable `CUSTOM_DOMAIN` to that hostname. Copy `CNAME.example` to `CNAME` only if you are not letting the build write it.
 2. Leave `BASE_PATH` unset so the build uses `/`.
 3. The build writes a `CNAME` file into the Pages artifact.
 4. In **Settings → Pages → Custom domain**, enter the same hostname and follow GitHub’s DNS instructions (an `A`/`AAAA` record or a `www` `CNAME` to `louisliberty.github.io`).
@@ -119,12 +121,13 @@ Within the cap, the build keeps addresses in this order:
 
 1. Addresses listed in `data/include-addresses.txt`, and any building that already has an approved review.
 2. Licenses that name PMC, OCF, a legal/owner name starting with `POST `, or Alterra.
-3. Buildings with 3 or more licensed units.
-4. Any other licensed building with an open L&I case.
-5. Two-unit buildings in the Penn, Drexel, or Temple ZIP corridors (19104, 19122, 19121, 19133).
-6. Remaining two-unit buildings, then other licensed rentals, if the cap still has room.
+3. Buildings with 3 or more units.
+4. Any building with an open L&I case.
+5. Buildings whose rental license expired in the last five years, and multi-family or apartment parcels with no rental license. These come ahead of small active-license buildings that have no violations.
+6. Two-unit buildings in the Penn, Drexel, or Temple ZIP corridors (19104, 19122, 19121, 19133).
+7. Remaining two-unit buildings, then other licensed rentals, if the cap still has room.
 
-Owner-occupied single-family homes are not published. Pure hotel and pure assisted-living licenses are not published. Houses with no active rental license are never included.
+Owner-occupied single-family homes are not published. Pure hotel and pure assisted-living licenses are not published. A building with no active license still gets a page when its rental license expired in the last five years, or when the assessment record calls it multi-family or an apartment. The page says the City shows no active rental license and, when the record has one, the last expiration date.
 
 Company hubs are created for matched brand names, and for other company legal names or named agents with at least 4 buildings or 40 units (`minPortfolioBuildings`, `minPortfolioUnits`). “Highest open violations per unit” only includes groups with at least 2 buildings and 30 units. That list is arithmetic on City records. It is not an opinion.
 

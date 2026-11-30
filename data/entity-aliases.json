@@ -1,0 +1,36 @@
+[
+  {
+    "slug": "university-of-pennsylvania",
+    "name": "University of Pennsylvania",
+    "match": [
+      "UNIVERSITY OF PENN HOUSING SERVICES",
+      "UNIVERSITY OF PENNSYLVANIA",
+      "TRS UNIV OF PENN",
+      "TRUSTEES OF THE UNIVERSITY OF PENNSYLVANIA",
+      "TRUSTEES OF THE UNIVERSIT",
+      "THE TRUSTEES OF THE UNIVERSITY OF PENN",
+      "TRUSTEES OF THE UNIV OF PA",
+      "TRUSTEES OF THE UNIV OF PENNA",
+      "TRUSTEES UNIV OF PENNA",
+      "TRUSTEES UNIV OF PENN",
+      "UNIVERSITY OF PENNA TRUSTEES",
+      "THE TRUSTEES OF THE UNIVERSITY OF PENNA"
+    ]
+  },
+  {
+    "slug": "temple-university",
+    "name": "Temple University",
+    "match": [
+      "TEMPLE UNIVERSITY",
+      "TEMPLE UNIVERSITY OFFICE OF UNIVERSITY HOUSING"
+    ]
+  },
+  {
+    "slug": "north-east-apts-llc",
+    "name": "North East Apts LLC",
+    "match": [
+      "NORTH EAST APTS LLC",
+      "NORTH EAST APT LLC"
+    ]
+  }
+]

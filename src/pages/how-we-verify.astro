@@ -1,37 +1,31 @@
 ---
 import Base from "../layouts/Base.astro";
-import LawyerNote from "../components/LawyerNote.astro";
 import { resolveRuntimeConfig } from "../../site.config.mjs";
 const runtime = resolveRuntimeConfig();
 ---
-<Base title="How We Verify Tenant Reviews | Philly Rental Check" description="Philly Rental Check publishes a tenant review only after proof of tenancy is checked and a data file is added. There is no review database and no sample reviews.">
+<Base title="How We Verify Tenant Reviews | Philly Rental Check" description="How Philly Rental Check checks that a review comes from someone who lived at the address, and how a review is published.">
   <div class="wrap prose">
-    <LawyerNote />
     <h1>How we verify reviews</h1>
+    <p class="fine">Policies last updated November 29, 2026.</p>
     <p>
-      Public records are shown whether or not anyone has reviewed the building.
-      A review is different. It is a tenant’s opinion, and it is published only after a person has looked at proof that the writer lived there.
+      City license and violation records are shown whether or not anyone has reviewed the building.
+      A review is a tenant’s opinion. It is published only after a person has looked at proof that the writer lived there.
     </p>
     <h2>What you send</h2>
     <p>
-      The review link goes to an external form{runtime.reviewFormUrl.includes("PLACEHOLDER") ? " (the form URL is still a placeholder in the site config)" : ""}.
-      The form should ask for the address, the ratings, the review text, the tenancy dates, and proof of tenancy such as a lease, a license letter, or a utility bill in the tenant’s name.
-      Do not send copies of a government ID unless the form instructions specifically ask, and do not post that proof on GitHub.
+      The review form asks for the address, ratings, the years you lived there, a short written review, and proof of tenancy such as a lease or a utility bill.
+      It also asks for an email address so we can reach you about that review. We do not publish your email, your name, or the proof document.
     </p>
-    <h2>What gets published</h2>
-    <ol>
-      <li>Staff compare the proof to the address and the dates. Proof that fails that check is not published.</li>
-      <li>An approved review is a JSON file under <code>data/reviews/</code> with <code>verified</code> set to true. Merging that file publishes it. Closing the proposal leaves it unpublished.</li>
-      <li>The next site build reads that file. The building page then shows the text, the category ratings, and schema.org aggregate rating markup.</li>
-      <li>Until that file exists, the page has no stars. The call to action is an invitation, not a score.</li>
-    </ol>
+    <h2>How a review is approved</h2>
     <p>
-      Category ratings are maintenance, responsiveness, pests, heat and hot water, deposit return, noise, and value, each an integer from 1 to 5.
-      The overall figure is the average of those categories across the verified reviews on that building. We do not add a score of our own.
+      A person compares the proof with the address and the years you lived there. If it matches, approving the review publishes it on that building’s page, with the ratings and the text you wrote.
+      If it does not match, the review is rejected and stays off the site. Proof documents are deleted within a few days after that decision.
     </p>
+    <p>Until a review is published, the page has no star rating. The invitation to review is not a score.</p>
+    <h2>If you are a landlord</h2>
     <p>
-      If the building is not in the current page cap, staff can add its license address to <code>data/include-addresses.txt</code> so the next build publishes a page for the review to attach to.
+      You can ask us to look again at a review of a building you own or manage. Email <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a> with the page address and what you believe is wrong.
+      We will remove a review that we cannot tie to a real tenancy.
     </p>
-    <p>To ask about a review, email <a href={`mailto:${runtime.contactEmail}`}>{runtime.contactEmail}</a>.</p>
   </div>
 </Base>

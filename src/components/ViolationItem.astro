@@ -1,0 +1,22 @@
+---
+import { formatDate } from "../lib/format.js";
+import { displayViolationTitle, statusLabel, statusTone } from "../lib/labels.js";
+const { item } = Astro.props;
+const label = statusLabel(item.violationStatus, item.caseStatus);
+const tone = statusTone(item.violationStatus, item.caseStatus);
+---
+<span class:list={["pill", tone]}>{label}</span>
+<strong> {displayViolationTitle(item.title)}</strong>
+<div class="card-meta">Date {formatDate(item.date)}{item.inspected ? ` · last inspection ${formatDate(item.inspected)}` : ""}</div>
+<details>
+  <summary>Record details</summary>
+  <p class="card-meta">
+    {item.code || "Code not listed"}
+    {item.caseNumber ? ` · case ${item.caseNumber}` : ""}
+    {item.priority ? ` · priority ${item.priority}` : ""}
+    {item.caseOpened ? ` · opened ${formatDate(item.caseOpened)}` : ""}
+    {item.caseClosed ? ` · closed ${formatDate(item.caseClosed)}` : ""}
+    {item.resolved ? ` · resolved ${formatDate(item.resolved)}` : ""}
+    {item.appeal ? " · appeal on the city record" : ""}
+  </p>
+</details>

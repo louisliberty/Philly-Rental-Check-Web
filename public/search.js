@@ -1,89 +1,109 @@
-(function () {
-  var input = document.querySelector("[data-search]");
-  var out = document.querySelector("[data-results]");
-  if (!input || !out) return;
-  var base = document.documentElement.getAttribute("data-base") || "/";
-  var indexPromise = null;
+import { entrySearchText, matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "./search-normalize.js";
 
-  function loadIndex() {
-    if (!indexPromise) {
-      indexPromise = fetch(base + "search-index.json").then(function (response) {
-        if (!response.ok) throw new Error("index");
-        return response.json();
-      });
+const input = document.querySelector("[data-search]");
+const out = document.querySelector("[data-results]");
+if (input && out) {
+  const base = document.documentElement.getAttribute("data-base") || "/";
+  const formUrl = document.documentElement.getAttribute("data-review-form") || "https://tally.so/r/0VOzg9";
+  const cache = new Map();
+
+  function loadShard(key) {
+    if (!cache.has(key)) {
+      cache.set(
+        key,
+        fetch(`${base}search/${key}.json`).then((response) => (response.ok ? response.json() : [])),
+      );
     }
-    return indexPromise;
+    return cache.get(key);
+  }
+
+  function resultHref(row) {
+    const kind = row[0] === "c" ? "company" : row[0] === "o" ? "owner" : "building";
+    return `${base}${kind}/${row[1]}/`;
+  }
+
+  function emptyState(query) {
+    out.replaceChildren();
+    const links = missingAddressLinks(formUrl, query);
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = links.message;
+    const actions = document.createElement("p");
+    actions.className = "cta";
+    const review = document.createElement("a");
+    review.className = "button review-cta";
+    review.href = links.review;
+    review.rel = "noopener noreferrer";
+    review.textContent = "Review this address anyway";
+    const atlas = document.createElement("a");
+    atlas.href = links.atlas;
+    atlas.rel = "noopener noreferrer";
+    atlas.textContent = "Check it on the City's Atlas";
+    const notify = document.createElement("a");
+    notify.href = links.notify;
+    notify.rel = "noopener noreferrer";
+    notify.textContent = "Get notified when we add it";
+    actions.append(review, document.createTextNode(" "), atlas);
+    const small = document.createElement("p");
+    small.className = "fine";
+    small.append(notify);
+    out.append(note, actions, small);
   }
 
   function render(rows) {
     out.replaceChildren();
-    if (!rows.length) {
-      var empty = document.createElement("p");
-      empty.className = "note";
-      empty.textContent = "No matches in the published index. Try a street, or use the neighborhood and company links.";
-      out.appendChild(empty);
-      return;
-    }
-    var list = document.createElement("ul");
+    const list = document.createElement("ul");
     list.className = "results";
-    rows.forEach(function (row) {
-      var item = document.createElement("li");
-      var link = document.createElement("a");
-      link.href = base + row[1];
+    rows.forEach((row) => {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = resultHref(row);
       link.textContent = row[2];
-      var meta = document.createElement("small");
-      meta.textContent = row[3];
-      item.append(link, meta);
-      list.appendChild(item);
+      item.append(link);
+      list.append(item);
     });
-    out.appendChild(list);
+    out.append(list);
   }
 
-  var timer = 0;
+  let timer = 0;
   async function run() {
-    var query = input.value.trim().toLowerCase();
+    const typed = input.value.trim();
+    const query = normalizeSearch(typed);
     if (query.length < 2) {
       out.replaceChildren();
       return;
     }
-    var terms = query.split(/\s+/).filter(Boolean);
     try {
-      var data = await loadIndex();
-      var hits = [];
-      for (var i = 0; i < data.length; i += 1) {
-        var hay = data[i][4] || "";
-        var ok = true;
-        for (var t = 0; t < terms.length; t += 1) {
-          if (hay.indexOf(terms[t]) === -1) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
-          hits.push(data[i]);
-          if (hits.length === 12) break;
-        }
-      }
-      render(hits);
-    } catch (error) {
+      const data = await loadShard(shardFor(query));
+      const hits = data
+        .map((row) => ({ row, norm: normalizeSearch(entrySearchText(row)), rank: 0 }))
+        .filter((item) => matchesQuery(item.norm, query))
+        .map((item) => ({ ...item, rank: rankHit(item.row[0], item.norm, query) }))
+        .sort((a, b) => a.rank - b.rank || a.row[2].localeCompare(b.row[2]))
+        .slice(0, 12)
+        .map((item) => item.row);
+      if (!hits.length) emptyState(typed);
+      else render(hits);
+    } catch {
       out.replaceChildren();
-      var fail = document.createElement("p");
+      const fail = document.createElement("p");
       fail.className = "note";
       fail.textContent = "The search index did not load. The links below still work.";
-      out.appendChild(fail);
+      out.append(fail);
     }
   }
 
-  input.addEventListener("focus", loadIndex);
-  input.addEventListener("input", function () {
+  input.addEventListener("focus", () => {
+    const query = normalizeSearch(input.value);
+    if (query) loadShard(shardFor(query));
+  });
+  input.addEventListener("input", () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(run, 60);
   });
-
-  var params = new URLSearchParams(window.location.search);
-  var initial = params.get("q");
+  const initial = new URLSearchParams(window.location.search).get("q");
   if (initial) {
     input.value = initial;
     run();
   }
-})();
+}

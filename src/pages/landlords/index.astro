@@ -1,0 +1,36 @@
+---
+import Base from "../../layouts/Base.astro";
+import catalog from "../../data/generated/catalog.json";
+import { formatNumber } from "../../lib/format.js";
+const base = import.meta.env.BASE_URL;
+const description = "Philadelphia rental owners and management companies named in city license and property records. The owner holds the deed. The manager runs the building.";
+---
+<Base title="Philadelphia Landlords and Companies | Philly Rental Check" description={description}>
+  <div class="wrap">
+    <h1>Landlords and companies</h1>
+    <p class="lede">The owner is who holds the deed (often an LLC). The manager is who runs the building.</p>
+    <p><a href={`${base}companies/`}>Company and manager list</a> · <a href={`${base}owners/`}>Owner list</a></p>
+    <h2>Companies and managers</h2>
+    <ul class="cards">
+      {catalog.companies.map((item) => (
+        <li>
+          <a href={`${base}company/${item.slug}/`}>
+            <span class="card-title">{item.name}</span>
+            <span class="card-meta">{formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <h2>Owners of record</h2>
+    <ul class="cards">
+      {catalog.owners.map((item) => (
+        <li>
+          <a href={`${base}owner/${item.slug}/`}>
+            <span class="card-title">{item.name}</span>
+            <span class="card-meta">{formatNumber(item.units)} units · {item.buildings} buildings · {item.openViolations} open</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>

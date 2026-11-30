@@ -92,6 +92,26 @@ export function slugifyAddress(raw) {
   return slugify(normalizeAddressKey(raw));
 }
 
+/**
+ * House numbers on the same side of the street for a printed range.
+ * 1500-14 Locust St → 1500, 1502, … 1514. A short end (14) is expanded to 1514.
+ */
+export function sameSideNumbers(raw) {
+  const parts = normalizeAddressKey(raw).split(" ").filter(Boolean);
+  const match = /^(\d+)-(\d+)$/.exec(parts[0] || "");
+  if (!match) return [];
+  const startText = match[1];
+  let endText = match[2];
+  if (endText.length < startText.length) endText = startText.slice(0, startText.length - endText.length) + endText;
+  const start = Number(startText);
+  const end = Number(endText);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end - start > 400) return [];
+  const step = start % 2 === end % 2 ? 2 : 1;
+  const numbers = [];
+  for (let number = start; number <= end; number += step) numbers.push(String(number));
+  return numbers;
+}
+
 export function streetFromAddress(raw) {
   const parts = normalizeAddressKey(raw).split(" ").filter(Boolean);
   let index = 0;

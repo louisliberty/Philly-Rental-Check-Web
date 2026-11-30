@@ -18,14 +18,9 @@ const featured = meta.neighborhoods.filter((item) => item.featured);
 ---
 <Base title="Philadelphia Landlord & Apartment Reviews | Check Violations & Ratings" description={description} jsonLd={jsonLd} includeSearch={true}>
   <div class="wrap">
-    <p class="lede">Philadelphia landlord reviews and Philadelphia apartment reviews should start with the record, not a rumor.</p>
     <h1>Check Your Philly Landlord & Building Before You Sign a Lease</h1>
-    <p class="lede">
-      Look up a rental license, see who owns the building, and read L&I code violations before you sign.
-      Philly Rental Check does not invent Philly landlord ratings. Verified tenant reviews appear only after proof of tenancy is checked.
-      Use it to check a landlord in Philadelphia, research a landlord, and spot Philly apartment red flags that are already in the City file.
-    </p>
     <SearchBox />
+    <p class="lede">Look up any Philly rental before you sign: who owns it, whether it's licensed, and every open L&I violation. Reviews come only from verified tenants.</p>
     <div class="stats">
       <div class="stat"><b>{formatNumber(meta.buildingPages)}</b><span>building pages in this build</span></div>
       <div class="stat"><b>{formatNumber(meta.licensesRead)}</b><span>active rental licenses read</span></div>
@@ -34,10 +29,10 @@ const featured = meta.neighborhoods.filter((item) => item.featured);
     <p class="sub">Counts are from this build of City data, not a citywide grade. The page cap is documented on <a href={`${base}about/`}>About</a>.</p>
 
     <section class="section">
-      <h2>Browse Top &amp; Worst Property Management Companies in Philadelphia</h2>
+      <h2>Largest Philadelphia Rental Portfolios and Most Open Violations per Unit</h2>
       <p class="sub">
-        Top means the largest portfolios by licensed unit count. Worst means the most open L&amp;I violations per licensed unit.
-        Both numbers come from public licenses and violation records. Open violations include fire-code, sanitation, structural, and other City cases, not only heat or pests. They are not Philly property manager ratings, not opinions, and not Philadelphia property management reviews.
+        Largest means the most licensed units on the matched records. The other list is open L&amp;I violations divided by licensed units.
+        Both numbers come from public licenses and violation records. Open violations include fire-code, sanitation, structural, and other City cases, not only heat or pests.
       </p>
       <div class="split">
         <div class="panel">
@@ -55,8 +50,8 @@ const featured = meta.neighborhoods.filter((item) => item.featured);
           </ol>
         </div>
         <div class="panel">
-          <h3>Highest open violations per unit</h3>
-          <p class="sub">Only portfolios with at least 2 buildings and 30 licensed units. A higher ratio is not a verdict.</p>
+          <h3>Most open L&amp;I violations per unit (public record)</h3>
+          <p class="sub">Only portfolios with at least 2 buildings and 30 licensed units. The ratio is a public-record count.</p>
           {meta.rankings.highestOpenPerUnit.length === 0 ? (
             <p>No matched company in this build meets the minimum size.</p>
           ) : (

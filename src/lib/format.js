@@ -47,7 +47,7 @@ export function truncate(value, max) {
 export function buildingDescription(building) {
   const owner = truncate(building.owner || "not matched on OPA", 48);
   return truncate(
-    `${building.address}, Philadelphia, PA. Owner: ${owner}. ${building.units} licensed unit${building.units === 1 ? "" : "s"}. ${building.vOpen} open L&I violation${building.vOpen === 1 ? "" : "s"}. ${building.neighborhood}.`,
+    `${building.address}, Philadelphia, PA. Owner: ${owner}. ${building.units} ${building.activeLicense === false ? "units on the city record" : `licensed unit${building.units === 1 ? "" : "s"}`}. ${building.vOpen} open L&I violation${building.vOpen === 1 ? "" : "s"}. ${building.neighborhood}.`,
     180,
   );
 }
