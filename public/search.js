@@ -1,4 +1,15 @@
-import { entrySearchText, matchesQuery, missingAddressLinks, normalizeSearch, rankHit, shardFor } from "./search-normalize.js";
+import {
+  entrySearchText,
+  matchSpecificity,
+  matchesQuery,
+  missingAddressLinks,
+  normalizeSearch,
+  numberOnlyQuery,
+  rankHit,
+  selectResults,
+  shardFor,
+  streetToken,
+} from "./search-normalize.js";
 
 const input = document.querySelector("[data-search]");
 const out = document.querySelector("[data-results]");
@@ -20,6 +31,16 @@ if (input && out) {
   function resultHref(row) {
     const kind = row[0] === "c" ? "company" : row[0] === "o" ? "owner" : "building";
     return `${base}${kind}/${row[1]}/`;
+  }
+
+  const RESULT_LIMIT = 12;
+
+  function keepTyping() {
+    out.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = "Keep typing the street name";
+    out.append(note);
   }
 
   function emptyState(query) {
@@ -75,15 +96,25 @@ if (input && out) {
     }
     try {
       const data = await loadShard(shardFor(query));
-      const hits = data
-        .map((row) => ({ row, norm: normalizeSearch(entrySearchText(row)), rank: 0 }))
-        .filter((item) => matchesQuery(item.norm, query))
-        .map((item) => ({ ...item, rank: rankHit(item.row[0], item.norm, query) }))
-        .sort((a, b) => a.rank - b.rank || a.row[2].localeCompare(b.row[2]))
-        .slice(0, 12)
-        .map((item) => item.row);
-      if (!hits.length) emptyState(typed);
-      else render(hits);
+      const hits = selectResults(
+        data
+          .map((row) => {
+            const norm = normalizeSearch(entrySearchText(row));
+            return {
+              row,
+              label: row[2],
+              street: streetToken(norm, query),
+              rank: rankHit(row[0], norm, query),
+              specificity: matchSpecificity(norm, query),
+              matches: matchesQuery(norm, query),
+            };
+          })
+          .filter((item) => item.matches),
+        RESULT_LIMIT,
+      ).map((item) => item.row);
+      if (hits.length) render(hits);
+      else if (numberOnlyQuery(query)) keepTyping();
+      else emptyState(typed);
     } catch {
       out.replaceChildren();
       const fail = document.createElement("p");
@@ -99,7 +130,7 @@ if (input && out) {
   });
   input.addEventListener("input", () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(run, 60);
+    timer = window.setTimeout(run, 220);
   });
   const initial = new URLSearchParams(window.location.search).get("q");
   if (initial) {

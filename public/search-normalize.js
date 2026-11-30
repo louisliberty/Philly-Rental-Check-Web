@@ -74,18 +74,85 @@ export function numberInHouseRange(number, range) {
   return (number - from) % (step || 1) === 0;
 }
 
-export function tokenCovers(entryToken, queryToken) {
+function rangeHasNumericPrefix(range, queryToken) {
+  const [from, to, step] = range;
+  for (let number = from; number <= to; number += step || 1) {
+    if (String(number).startsWith(queryToken)) return true;
+  }
+  return false;
+}
+
+/** Last token may be a prefix. Earlier alphabetic tokens may be a prefix once they are 2 characters. */
+export function prefixAllowed(token, index, count) {
+  const last = index === count - 1;
+  if (/^\d+$/.test(token)) return last;
+  if (/^[a-z]/.test(token)) return last || token.length >= 2;
+  return false;
+}
+
+export function tokenCovers(entryToken, queryToken, prefix = false) {
   if (entryToken === queryToken) return true;
-  const range = houseRange(entryToken);
-  if (!range || !/^\d+$/.test(queryToken)) return false;
-  return numberInHouseRange(Number(queryToken), range);
+  if (/^\d+$/.test(queryToken)) {
+    const range = houseRange(entryToken);
+    if (range && numberInHouseRange(Number(queryToken), range)) return true;
+    if (!prefix) return false;
+    if (/^\d+$/.test(entryToken) && entryToken.startsWith(queryToken)) return true;
+    if (range && rangeHasNumericPrefix(range, queryToken)) return true;
+    return false;
+  }
+  return prefix && /^[a-z]/.test(queryToken) && entryToken.startsWith(queryToken);
 }
 
 export function matchesQuery(entryNorm, queryNorm) {
   const query = String(queryNorm || "").split(" ").filter(Boolean);
   const entry = String(entryNorm || "").split(" ").filter(Boolean);
   if (!query.length || !entry.length) return false;
-  return query.every((token) => entry.some((part) => tokenCovers(part, token)));
+  return query.every((token, index) =>
+    entry.some((part) => tokenCovers(part, token, prefixAllowed(token, index, query.length))),
+  );
+}
+
+export function emptyOutcome(queryNorm, hitCount) {
+  if (hitCount > 0) return "results";
+  if (numberOnlyQuery(queryNorm)) return "keep-typing";
+  return "missing";
+}
+
+export function streetToken(entryNorm, queryNorm) {
+  const query = String(queryNorm || "").split(" ").filter(Boolean);
+  const lastAlpha = [...query].reverse().find((token) => /[a-z]/.test(token) && !SHARD_SKIP.has(token));
+  if (!lastAlpha) return "";
+  const entry = String(entryNorm || "").split(" ").filter(Boolean);
+  return entry.find((part) => part === lastAlpha || part.startsWith(lastAlpha)) || "";
+}
+
+/** Exact and range hits stay in rank order. Prefix hits are spread across streets so one name cannot fill the list. */
+export function selectResults(items, limit = 12) {
+  const sorted = items
+    .slice()
+    .sort((a, b) => a.rank - b.rank || b.specificity - a.specificity || String(a.label).localeCompare(String(b.label)));
+  const chosen = sorted.filter((item) => item.rank <= 1).slice(0, limit);
+  if (chosen.length >= limit) return chosen;
+  const groups = new Map();
+  for (const item of sorted) {
+    if (item.rank <= 1) continue;
+    const key = item.street || item.label;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const lists = [...groups.values()];
+  let index = 0;
+  while (chosen.length < limit && lists.some((list) => list.length)) {
+    const list = lists[index % lists.length];
+    if (list.length) chosen.push(list.shift());
+    index += 1;
+  }
+  return chosen;
+}
+
+export function numberOnlyQuery(queryNorm) {
+  const tokens = String(queryNorm || "").split(" ").filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => /^\d+$/.test(token));
 }
 
 export function missingAddressLinks(formUrl, query) {
@@ -111,10 +178,28 @@ export function shardFor(norm) {
 }
 
 export function rankHit(type, entryNorm, queryNorm) {
-  if (type === "b" && entryNorm === queryNorm) return 0;
-  if (type === "b" && (entryNorm.startsWith(`${queryNorm} `) || entryNorm === queryNorm || rangeAddressHit(entryNorm, queryNorm))) return 1;
-  if (type === "c" || type === "o") return 2;
-  return 3;
+  if (type === "b" && (entryNorm === queryNorm || entryNorm.startsWith(`${queryNorm} `))) return 0;
+  if (type === "b" && rangeAddressHit(entryNorm, queryNorm)) return 1;
+  if (type === "b" && matchesQuery(entryNorm, queryNorm)) return 2;
+  if (type === "c" || type === "o") return 3;
+  return 4;
+}
+
+/** Higher when a query token uses more of the indexed word, so "locust" beats "lo". */
+export function matchSpecificity(entryNorm, queryNorm) {
+  const query = String(queryNorm || "").split(" ").filter(Boolean);
+  const entry = String(entryNorm || "").split(" ").filter(Boolean);
+  let score = 0;
+  for (const [index, token] of query.entries()) {
+    const prefix = prefixAllowed(token, index, query.length);
+    let best = 0;
+    for (const part of entry) {
+      if (!tokenCovers(part, token, prefix)) continue;
+      best = Math.max(best, part === token ? 100 + part.length : part.length);
+    }
+    score += best;
+  }
+  return score;
 }
 
 function rangeAddressHit(entryNorm, queryNorm) {
