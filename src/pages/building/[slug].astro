@@ -173,7 +173,7 @@ const buildingReviewHref = reviewFormHref(runtime.reviewFormUrl, {
     <section class="section">
       <h2>L&amp;I violations</h2>
       <p class="sub">
-        Open violations are included at any age. Other violations are those dated {meta.lookbackStart} or later.
+        Open violations are included at any age. Other violations are those dated {formatDate(meta.lookbackStart)} or later.
         {building.violationTotal > building.violations.length ? ` Showing ${building.violations.length} of ${building.violationTotal}.` : ""}
       </p>
       <div class="pills">
@@ -182,7 +182,7 @@ const buildingReviewHref = reviewFormHref(runtime.reviewFormUrl, {
         <span class="pill other">{building.vOther} other</span>
       </div>
       {groups.length === 0 ? (
-        <p>No open violations, and no other violations dated on or after {meta.lookbackStart}, matched this parcel.</p>
+        <p>No open violations, and no other violations dated on or after {formatDate(meta.lookbackStart)}, matched this parcel.</p>
       ) : (
         groups.map((group) => {
           const openItems = group.items.filter((item) => statusTone(item.violationStatus, item.caseStatus) === "open");
@@ -207,7 +207,7 @@ const buildingReviewHref = reviewFormHref(runtime.reviewFormUrl, {
           );
         })
       )}
-      <p class="sub">Violations before Nov 2022 that are closed aren't shown. <a href={`${base}violations/`}>How categories are assigned</a>.</p>
+      <p class="sub">Closed violations from before {formatDate(meta.lookbackStart)} are left off. <a href={`${base}violations/`}>How categories are assigned</a>.</p>
     </section>
 
     <section class="section" id="reviews">
