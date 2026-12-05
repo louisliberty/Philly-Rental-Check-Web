@@ -184,6 +184,9 @@ h3 { font-size: 1.25rem; margin: 0 0 0.35rem; }
 .pager { display: flex; gap: 1rem; align-items: center; margin-top: 1rem; }
 .links { display: flex; flex-wrap: wrap; gap: 0.45rem 0.8rem; padding: 0; margin: 0.4rem 0 0; list-style: none; }
 .links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.2rem; }
+.sitemap-list { list-style: none; padding: 0; margin: 0.4rem 0 0; }
+.sitemap-list li { display: flex; flex-wrap: wrap; gap: 8px 1rem; align-items: center; }
+.sitemap-list a { display: inline-flex; align-items: center; min-height: 44px; }
 summary { min-height: 44px; padding: 0.55rem 0; cursor: pointer; }
 .button, .search-form button { min-height: 44px; }
 .range-sub { margin: 0 0 0.2rem; color: var(--muted); font-size: 1rem; }

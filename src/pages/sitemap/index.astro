@@ -1,0 +1,110 @@
+---
+import Base from "../../layouts/Base.astro";
+import Crumbs from "../../components/Crumbs.astro";
+import catalog from "../../data/generated/catalog.json";
+import { pageCount } from "../../lib/paging.js";
+import { resolveRuntimeConfig } from "../../../site.config.mjs";
+
+const base = import.meta.env.BASE_URL;
+const reviewUrl = resolveRuntimeConfig().reviewFormUrl;
+
+function extraPages(count, hrefFor) {
+  const pages = pageCount(count);
+  const links = [];
+  for (let page = 2; page <= pages; page += 1) links.push({ page, href: hrefFor(page) });
+  return links;
+}
+
+const mainPages = [
+  { name: "Home", href: base },
+  { name: "Search", href: `${base}search/` },
+  { name: "About", href: `${base}about/` },
+  { name: "How we verify", href: `${base}how-we-verify/` },
+  { name: "Violations", href: `${base}violations/` },
+  { name: "Rate your building", href: reviewUrl, external: true },
+];
+
+const neighborhoods = [...catalog.neighborhoods].sort((a, b) => a.name.localeCompare(b.name));
+const companies = [...catalog.companies].sort((a, b) => a.name.localeCompare(b.name));
+const owners = [...catalog.owners].sort((a, b) => a.name.localeCompare(b.name));
+const streetsByCorridor = new Map();
+for (const street of catalog.streets) {
+  if (!streetsByCorridor.has(street.corridor)) streetsByCorridor.set(street.corridor, []);
+  streetsByCorridor.get(street.corridor).push(street);
+}
+for (const streets of streetsByCorridor.values()) streets.sort((a, b) => a.name.localeCompare(b.name));
+---
+<Base title="Sitemap – Philly Rental Check" description="Index of Philly Rental Check pages: neighborhoods, student corridors, companies, and owners. Building pages are linked from their neighborhood.">
+  <div class="wrap">
+    <Crumbs items={[{ name: "Sitemap" }]} />
+    <h1>Sitemap</h1>
+    <p class="lede">
+      Building pages are listed on their neighborhood page, not repeated here.
+      Later pages of a long list are linked beside the name.
+    </p>
+
+    <h2>Main pages</h2>
+    <ul class="sitemap-list">
+      {mainPages.map((item) => (
+        <li>
+          <a href={item.href} rel={item.external ? "noopener noreferrer" : undefined}>{item.name}</a>
+        </li>
+      ))}
+    </ul>
+
+    <h2>Neighborhoods</h2>
+    <ul class="sitemap-list">
+      <li><a href={`${base}neighborhood/`}>All neighborhoods</a></li>
+      {neighborhoods.map((item) => (
+        <li>
+          <a href={`${base}neighborhood/${item.slug}/`}>{item.name}</a>
+          {extraPages(item.cards.length, (page) => `${base}neighborhood/${item.slug}/${page}/`).map((link) => (
+            <a href={link.href}>{item.name}, page {link.page}</a>
+          ))}
+        </li>
+      ))}
+    </ul>
+
+    <h2>Student corridors</h2>
+    <ul class="sitemap-list">
+      <li><a href={`${base}student/`}>All student corridors</a></li>
+      {catalog.corridors.map((corridor) => (
+        <li>
+          <a href={`${base}student/${corridor.slug}/`}>{corridor.name}</a>
+          {extraPages(corridor.cards.length, (page) => `${base}student/${corridor.slug}/list/${page}/`).map((link) => (
+            <a href={link.href}>{corridor.name}, page {link.page}</a>
+          ))}
+          {(streetsByCorridor.get(corridor.slug) || []).map((street) => (
+            <a href={`${base}student/${corridor.slug}/streets/${street.slug}/`}>{street.name}</a>
+          ))}
+        </li>
+      ))}
+    </ul>
+
+    <h2>Companies and licensees</h2>
+    <ul class="sitemap-list">
+      <li><a href={`${base}companies/`}>All companies</a></li>
+      {companies.map((item) => (
+        <li>
+          <a href={`${base}company/${item.slug}/`}>{item.name}</a>
+          {extraPages(item.cards.length, (page) => `${base}company/${item.slug}/${page}/`).map((link) => (
+            <a href={link.href}>{item.name}, page {link.page}</a>
+          ))}
+        </li>
+      ))}
+    </ul>
+
+    <h2>Owners</h2>
+    <ul class="sitemap-list">
+      <li><a href={`${base}owners/`}>All owners</a></li>
+      {owners.map((item) => (
+        <li>
+          <a href={`${base}owner/${item.slug}/`}>{item.name}</a>
+          {extraPages(item.cards.length, (page) => `${base}owner/${item.slug}/${page}/`).map((link) => (
+            <a href={link.href}>{item.name}, page {link.page}</a>
+          ))}
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>
